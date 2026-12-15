@@ -34,7 +34,7 @@ export async function checkReminders(
       await reg.showNotification(e.title, {
         body: `${hm(e.start)} – ${hm(e.end)}${e.location ? ` · ${e.location}` : ''}`,
         tag: e.id,
-        icon: '/icons/icon-192.png',
+        icon: `${import.meta.env.BASE_URL}icons/icon-192.png`,
       });
     }
   }

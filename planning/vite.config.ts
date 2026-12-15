@@ -17,6 +17,8 @@ function devApi(): Plugin {
 }
 
 export default defineConfig({
+  // BASE=/Site-web/app/ pour la version GitHub Pages ; '/' pour Vercel.
+  base: process.env.BASE ?? '/',
   plugins: [
     react(),
     tailwindcss(),
@@ -29,7 +31,8 @@ export default defineConfig({
         short_name: 'Planning',
         description: 'Mon planning perso : cours, sport, repas, trajets.',
         lang: 'fr',
-        start_url: '/',
+        start_url: './',
+        scope: './',
         display: 'standalone',
         orientation: 'portrait',
         background_color: '#0d0c12',

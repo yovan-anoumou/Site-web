@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit -p tsconfig.json && vite build",
+    "build:pages": "tsc --noEmit -p tsconfig.json && BASE=/Site-web/app/ vite build --outDir ../app --emptyOutDir",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },

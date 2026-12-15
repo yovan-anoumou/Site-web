@@ -103,6 +103,8 @@ export const useStore = create<State>()(
           set((s) => ({ ical: { ...s.ical, loading: true } }));
           try {
             const r = await fetch('/api/edt');
+            if (r.status === 404)
+              throw new Error('Pas de synchro auto sur cette version (pas de serveur) : importe le fichier .ics.');
             const body = await r.json().catch(() => ({ error: `Réponse invalide (${r.status})` }));
             if (!r.ok) throw new Error(body.error ?? `Erreur ${r.status}`);
             set({ ical: { raw: body.events as EdtEvent[], fetchedAt: body.fetchedAt, origin: 'url' } });
