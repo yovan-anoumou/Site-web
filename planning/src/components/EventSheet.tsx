@@ -50,7 +50,7 @@ export function EventSheet({ e, onClose, onEdit }: { e: PlanEvent; onClose: () =
 
       {e.exercises && e.exercises.length > 0 && (
         <div className="mt-5">
-          <h3 className="mb-2 text-[13px] font-semibold uppercase tracking-wide text-muted">Exercices</h3>
+          <h3 className="label mb-2">Exercices</h3>
           <div className="divide-y divide-line overflow-hidden rounded-2xl bg-surface-2/60">
             {e.exercises.map((x, i) => (
               <div key={i} className="flex items-center gap-3 px-4 py-3">
@@ -79,7 +79,7 @@ export function EventSheet({ e, onClose, onEdit }: { e: PlanEvent; onClose: () =
 
       {e.source !== 'auto' && (
         <div className="mt-5">
-          <h3 className="mb-2 text-[13px] font-semibold uppercase tracking-wide text-muted">
+          <h3 className="label mb-2">
             Sous-tâches {subs.length > 0 && `· ${subs.filter((t) => t.done).length}/${subs.length}`}
           </h3>
           <div className="overflow-hidden rounded-2xl bg-surface-2/60">

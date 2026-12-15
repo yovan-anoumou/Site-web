@@ -136,8 +136,12 @@ function EventBlock({
       }`}
       style={{
         ...style,
-        background: travel ? alpha(color, 0.1) : alpha(color, 0.22),
-        ...(travel ? { border: `1px dashed ${alpha(color, 0.55)}` } : { borderLeft: `3px solid ${color}` }),
+        background: travel
+          ? alpha(color, 0.06)
+          : `linear-gradient(100deg, ${alpha(color, 0.24)} 0%, ${alpha(color, 0.1)} 100%), #15141c`,
+        ...(travel
+          ? { border: `1px dashed ${alpha(color, 0.4)}` }
+          : { borderLeft: `3px solid ${color}`, boxShadow: `inset 0 0 0 1px ${alpha(color, 0.12)}` }),
       }}
     >
       <div

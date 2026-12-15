@@ -32,8 +32,8 @@ export default defineConfig({
         start_url: '/',
         display: 'standalone',
         orientation: 'portrait',
-        background_color: '#1c1c1e',
-        theme_color: '#1c1c1e',
+        background_color: '#0d0c12',
+        theme_color: '#0d0c12',
         icons: [
           { src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' },
           { src: 'icons/icon-512.png', sizes: '512x512', type: 'image/png' },

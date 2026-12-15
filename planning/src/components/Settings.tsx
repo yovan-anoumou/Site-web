@@ -6,7 +6,7 @@ import { Btn, Sheet } from './Sheet';
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="mt-6">
-      <h3 className="mb-2 text-[13px] font-semibold uppercase tracking-wide text-muted">{title}</h3>
+      <h3 className="label mb-2">{title}</h3>
       <div className="overflow-hidden rounded-2xl bg-surface-2/60">{children}</div>
     </div>
   );
@@ -109,7 +109,7 @@ export function Settings({ onClose }: { onClose: () => void }) {
                 <input
                   type="checkbox"
                   checked={s.notificationsOn}
-                  className="h-6 w-6 accent-[#ff6b5e]"
+                  className="h-6 w-6 accent-[#7c5cff]"
                   onChange={async (e) => {
                     if (e.target.checked) {
                       const ok = await askPermission();

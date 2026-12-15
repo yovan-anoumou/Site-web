@@ -1,12 +1,15 @@
 import { addDays, addWeeks, isSameDay, isToday, startOfWeek } from 'date-fns';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Dashboard } from './components/Dashboard';
 import { EventForm } from './components/EventForm';
+import { IconCheck, IconFlame, IconGear, IconPlus } from './components/Icons';
 import { EventSheet } from './components/EventSheet';
 import { Settings } from './components/Settings';
 import { Timeline } from './components/Timeline';
 import { fmt, minutesOfDay } from './lib/dates';
 import { eventsForDay } from './lib/expand';
 import { checkReminders } from './lib/notify';
+import { sportStreak } from './lib/stats';
 import { toPlanEvents, useStore } from './lib/store';
 import { useCategories } from './lib/useCategories';
 import type { PlanEvent } from './types';
@@ -23,6 +26,7 @@ export default function App() {
   const [editing, setEditing] = useState<PlanEvent | 'new' | null>(null);
   const [settings, setSettings] = useState(false);
   const mainRef = useRef<HTMLElement>(null);
+  const headerRef = useRef<HTMLElement>(null);
   const touch = useRef<{ x: number; y: number } | null>(null);
 
   // Rafraîchissement de l'emploi du temps : à l'ouverture et au retour sur l'app.
@@ -84,13 +88,19 @@ export default function App() {
   useEffect(() => {
     const el = mainRef.current;
     if (!el) return;
+    if (view === 'day') {
+      el.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
     const first = shown.flat().reduce<number | null>((m, e) => {
       const v = minutesOfDay(e.start);
       return m === null || v < m ? v : m;
     }, null);
-    const now = new Date();
-    const target = view === 'day' && isToday(selected) ? now.getHours() * 60 + now.getMinutes() - 60 : (first ?? 8 * 60) - 30;
-    el.scrollTo({ top: Math.max(0, ((target - startHour * 60) / 60) * hourHeight), behavior: 'smooth' });
+    const target = (first ?? 8 * 60) - 30;
+    el.scrollTo({
+      top: (headerRef.current?.offsetHeight ?? 0) + Math.max(0, ((target - startHour * 60) / 60) * hourHeight),
+      behavior: 'smooth',
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, selected.toDateString(), startHour]);
 
@@ -99,94 +109,19 @@ export default function App() {
   const openEvent = openId ? shown.flat().find((e) => e.id === openId) : undefined;
   const ical = s.ical;
 
+  const greeting = (() => {
+    const h = new Date().getHours();
+    return h < 5 ? 'Bonne nuit,' : h < 12 ? 'Bonjour,' : h < 18 ? 'Bon après-midi,' : 'Bonsoir,';
+  })();
+  const streak = useMemo(
+    () => sportStreak(input),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [s.base, s.overrides, s.localEvents],
+  );
+  const weekDone = weekEvents.flat().reduce((n, e) => n + (e.subtasks?.filter((t) => t.done).length ?? 0), 0);
+
   return (
     <div className="flex h-dvh flex-col">
-      <header className="pt-safe shrink-0 bg-bg">
-        <div className="flex items-end justify-between px-5 pt-3">
-          <div>
-            <h1 className="whitespace-nowrap text-[26px] font-bold leading-none tracking-tight first-letter:uppercase">
-              {fmt(selected, 'MMMM')}
-              <span className="text-muted"> {fmt(selected, 'yyyy')}</span>
-            </h1>
-            <SyncStatus loading={ical.loading} error={ical.error} fetchedAt={ical.fetchedAt} origin={ical.origin} />
-          </div>
-          <div className="flex items-center gap-2">
-            {!isToday(selected) && (
-              <button
-                onClick={() => setSelected(new Date())}
-                className="rounded-full bg-surface px-3.5 py-2 text-[14px] font-semibold text-accent"
-              >
-                Aujourd’hui
-              </button>
-            )}
-            <button
-              onClick={() => setSettings(true)}
-              className="grid h-9 w-9 place-items-center rounded-full bg-surface text-[17px]"
-              aria-label="Réglages"
-            >
-              ⚙︎
-            </button>
-          </div>
-        </div>
-
-        <div className="mx-5 mt-3 grid grid-cols-2 rounded-xl bg-surface p-1">
-          {(['day', 'week'] as View[]).map((v) => (
-            <button
-              key={v}
-              onClick={() => setView(v)}
-              className={`rounded-lg py-1.5 text-[14px] font-semibold transition ${
-                view === v ? 'bg-surface-2 text-white shadow' : 'text-muted'
-              }`}
-            >
-              {v === 'day' ? 'Jour' : 'Semaine'}
-            </button>
-          ))}
-        </div>
-
-        {view === 'day' && (
-          <>
-            <div className="mt-3 flex gap-1 px-3">
-              {weekDays.map((d, i) => {
-                const sel = isSameDay(d, selected);
-                const dots = [...new Set(weekEvents[i].filter((e) => e.category !== 'trajet' && e.category !== 'repas').map((e) => e.category))];
-                return (
-                  <button
-                    key={d.toISOString()}
-                    onClick={() => setSelected(d)}
-                    className={`flex flex-1 flex-col items-center rounded-2xl py-2 transition ${sel ? 'bg-surface' : ''}`}
-                  >
-                    <span className="text-[11px] uppercase text-muted">{fmt(d, 'EEEEEE')}</span>
-                    <span
-                      className={`mt-0.5 grid h-8 w-8 place-items-center rounded-full text-[16px] font-semibold ${
-                        isToday(d) ? 'bg-accent text-white' : sel ? 'text-white' : 'text-white/85'
-                      }`}
-                    >
-                      {fmt(d, 'd')}
-                    </span>
-                    <span className="mt-1 flex h-1.5 gap-0.5">
-                      {dots.slice(0, 4).map((c) => (
-                        <span key={c} className="h-1.5 w-1.5 rounded-full" style={{ background: cats[c]?.color }} />
-                      ))}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-            <div className="px-5 pb-2 pt-3 text-[15px] font-semibold text-white/80 first-letter:uppercase">
-              {fmt(selected, 'EEEE d MMMM')}
-              <span className="font-normal text-muted">
-                {' '}
-                · {dayEvents.filter((e) => e.category !== 'trajet').length} événement(s)
-              </span>
-            </div>
-          </>
-        )}
-        {view === 'week' && (
-          <div className="px-5 pb-1 pt-3 text-[14px] text-muted">
-            Semaine du {fmt(weekDays[0], 'd MMM')} au {fmt(weekDays[6], 'd MMM')} · repas en vue Jour
-          </div>
-        )}
-      </header>
 
       <main
         ref={mainRef}
@@ -201,6 +136,99 @@ export default function App() {
           touch.current = null;
         }}
       >
+      <header ref={headerRef} className="pt-safe">
+        <div className="px-5 pt-4">
+          <div className="flex items-center justify-between gap-3">
+            <div className="text-[16px] text-muted">{isToday(selected) ? greeting : fmt(selected, 'EEEE').replace(/^./, (c) => c.toUpperCase())}</div>
+            <div className="flex shrink-0 items-center gap-2">
+            <div className="flex items-center gap-1.5 rounded-xl bg-accent px-2.5 py-1.5 text-[14px] font-bold shadow-[0_6px_24px_-6px_#7c5cff]" title="Sous-tâches cochées cette semaine">
+              <IconCheck size={17} />
+              {weekDone}
+            </div>
+            <div className="flex items-center gap-1.5 rounded-xl border border-[#ffb040]/20 bg-[#ffb040]/[.06] px-2.5 py-1.5" title="Séances de sport d’affilée">
+              <IconFlame size={17} className="text-[#ff9f2e]" />
+              <span className="text-[15px] font-bold text-[#ffb040]">{streak}</span>
+              <span className="text-[11px] font-medium uppercase tracking-[.12em] text-[#ffb040]/70">{streak > 1 ? 'séances' : 'séance'}</span>
+            </div>
+          </div>
+          </div>
+            <h1 className="mt-1 whitespace-nowrap text-[32px] font-bold leading-tight tracking-tight">
+              {isToday(selected) ? 'Aujourd’hui' : fmt(selected, 'd MMMM')}
+            </h1>
+            <SyncStatus loading={ical.loading} error={ical.error} fetchedAt={ical.fetchedAt} origin={ical.origin} date={selected} />
+        </div>
+
+        <div className="mx-5 mt-4 flex items-center gap-2">
+          <div className="grid flex-1 grid-cols-2 rounded-2xl border border-white/5 bg-surface p-1">
+            {(['day', 'week'] as View[]).map((v) => (
+              <button
+                key={v}
+                onClick={() => setView(v)}
+                className={`rounded-xl py-2 text-[14px] font-semibold transition ${
+                  view === v ? 'bg-accent/20 text-[#c4b5fd] shadow-[inset_0_0_0_1px_#7c5cff55]' : 'text-muted'
+                }`}
+              >
+                {v === 'day' ? 'Jour' : 'Semaine'}
+              </button>
+            ))}
+          </div>
+          {!isToday(selected) && (
+            <button
+              onClick={() => setSelected(new Date())}
+              className="h-11 rounded-2xl border border-white/5 bg-surface px-3.5 text-[14px] font-semibold text-[#a78bfa]"
+            >
+              Auj.
+            </button>
+          )}
+          <button
+            onClick={() => setSettings(true)}
+            className="grid h-11 w-11 place-items-center rounded-2xl border border-white/5 bg-surface text-muted"
+            aria-label="Réglages"
+          >
+            <IconGear size={19} />
+          </button>
+        </div>
+
+        {view === 'day' && (
+          <div className="mt-3 flex gap-1 px-3 pb-2">
+            {weekDays.map((d, i) => {
+              const sel = isSameDay(d, selected);
+              const dots = [...new Set(weekEvents[i].filter((e) => e.category !== 'trajet' && e.category !== 'repas').map((e) => e.category))];
+              return (
+                <button
+                  key={d.toISOString()}
+                  onClick={() => setSelected(d)}
+                  className={`flex flex-1 flex-col items-center rounded-2xl py-2 transition ${
+                    sel ? 'border border-accent/30 bg-accent/10' : 'border border-transparent'
+                  }`}
+                >
+                  <span className="text-[10px] font-medium uppercase tracking-[.1em] text-muted">{fmt(d, 'EEEEEE')}</span>
+                  <span
+                    className={`mt-1 grid h-8 w-8 place-items-center rounded-full text-[16px] font-semibold ${
+                      isToday(d) ? 'bg-accent text-white shadow-[0_0_16px_-2px_#7c5cff]' : sel ? 'text-white' : 'text-white/80'
+                    }`}
+                  >
+                    {fmt(d, 'd')}
+                  </span>
+                  <span className="mt-1.5 flex h-1.5 gap-0.5">
+                    {dots.slice(0, 4).map((c) => (
+                      <span key={c} className="h-1.5 w-1.5 rounded-full" style={{ background: cats[c]?.color }} />
+                    ))}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+        {view === 'week' && (
+          <div className="label px-5 pb-1 pt-4">
+            Semaine du {fmt(weekDays[0], 'd MMM')} au {fmt(weekDays[6], 'd MMM')}
+          </div>
+        )}
+      </header>
+        {view === 'day' && (
+          <Dashboard day={selected} events={dayEvents} onOpen={(e) => setOpenId(e.id)} onAdd={() => setEditing('new')} />
+        )}
         <div className={view === 'day' ? 'pr-3' : 'pr-1'}>
           <Timeline
             days={view === 'day' ? [selected] : weekDays}
@@ -218,13 +246,15 @@ export default function App() {
         </div>
       </main>
 
-      <button
-        onClick={() => setEditing('new')}
-        className="fixed bottom-[max(env(safe-area-inset-bottom),20px)] right-5 z-30 grid h-14 w-14 place-items-center rounded-full bg-white text-[30px] font-light text-black shadow-[0_8px_30px_rgba(0,0,0,.5)] active:scale-95 transition"
-        aria-label="Ajouter un événement"
-      >
-        +
-      </button>
+      {view === 'week' && (
+        <button
+          onClick={() => setEditing('new')}
+          className="fixed bottom-[max(env(safe-area-inset-bottom),20px)] right-5 z-30 grid h-14 w-14 place-items-center rounded-2xl bg-accent text-white shadow-[0_8px_30px_-4px_#7c5cff] active:scale-95 transition"
+          aria-label="Ajouter un événement"
+        >
+          <IconPlus size={26} />
+        </button>
+      )}
 
       {openEvent && !editing && (
         <EventSheet e={openEvent} onClose={() => setOpenId(null)} onEdit={() => setEditing(openEvent)} />
@@ -249,7 +279,9 @@ function SyncStatus({
   error,
   fetchedAt,
   origin,
+  date,
 }: {
+  date: Date;
   loading?: boolean;
   error?: string;
   fetchedAt?: string;
@@ -271,9 +303,9 @@ function SyncStatus({
     color = '#32d583';
   }
   return (
-    <div className="mt-1.5 flex items-center gap-1.5 text-[12px] text-muted">
-      <span className="h-1.5 w-1.5 rounded-full" style={{ background: color }} />
-      {text}
+    <div className="mt-1 flex items-center gap-1.5 text-[13px] text-muted">
+      <span className="first-letter:uppercase">{fmt(date, isToday(date) ? 'EEEE d MMMM' : 'yyyy')}</span>
+      <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: color }} title={text} />
     </div>
   );
 }

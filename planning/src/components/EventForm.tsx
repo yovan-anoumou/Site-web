@@ -57,7 +57,7 @@ export function EventForm({ original, day, onClose }: { original?: PlanEvent; da
             Annuler
           </button>
           <span className="text-[16px] font-semibold">{original ? 'Modifier' : 'Nouvel événement'}</span>
-          <button onClick={submit} className="text-[16px] font-semibold text-accent">
+          <button onClick={submit} className="text-[16px] font-semibold text-[#a78bfa]">
             OK
           </button>
         </>
