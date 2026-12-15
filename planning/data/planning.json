@@ -1,0 +1,133 @@
+{
+  "version": 1,
+  "updatedAt": "2026-12-15",
+  "settings": {
+    "reminderMinutes": 15,
+    "dayStartHour": 7,
+    "dayEndHour": 22
+  },
+  "categories": [
+    { "id": "cours", "label": "Cours", "color": "#5E9EFF" },
+    { "id": "sport", "label": "Sport", "color": "#32D583" },
+    { "id": "repas", "label": "Repas", "color": "#FFB040" },
+    { "id": "devoirs", "label": "Devoirs / SAÉ", "color": "#C17BFF" },
+    { "id": "trajet", "label": "Trajet", "color": "#8E9AAF" },
+    { "id": "perso", "label": "Perso", "color": "#FF6B8A" }
+  ],
+  "icalCategoryRules": [
+    { "pattern": "SA[EÉ]", "category": "devoirs" }
+  ],
+  "travel": [
+    {
+      "id": "iut",
+      "label": "IUT",
+      "minutesTo": 45,
+      "minutesBack": 45,
+      "match": { "ical": true }
+    },
+    {
+      "id": "salle",
+      "label": "Salle de sport",
+      "minutesTo": 15,
+      "minutesBack": 15,
+      "match": { "keywords": ["salle de sport"] }
+    }
+  ],
+  "recurring": [
+    {
+      "id": "sport-haut",
+      "title": "Sport · Haut du corps",
+      "category": "sport",
+      "days": [1],
+      "start": "18:30",
+      "end": "19:45",
+      "location": "Salle de sport",
+      "details": "Exemple de séance, à remplacer par ton vrai programme.",
+      "exercises": [
+        { "name": "Développé couché", "sets": 4, "reps": "8-10", "rest": "2 min" },
+        { "name": "Tractions (ou tirage vertical)", "sets": 4, "reps": "6-10", "rest": "2 min" },
+        { "name": "Développé militaire haltères", "sets": 3, "reps": "10", "rest": "90 s" },
+        { "name": "Rowing haltère", "sets": 3, "reps": "10-12", "rest": "90 s" },
+        { "name": "Curl + extension triceps", "sets": 3, "reps": "12", "rest": "60 s" }
+      ],
+      "subtasks": ["Échauffement 10 min", "Noter les charges"]
+    },
+    {
+      "id": "sport-bas",
+      "title": "Sport · Bas du corps",
+      "category": "sport",
+      "days": [4],
+      "start": "18:30",
+      "end": "19:45",
+      "location": "Salle de sport",
+      "details": "Exemple de séance, à remplacer par ton vrai programme.",
+      "exercises": [
+        { "name": "Squat", "sets": 4, "reps": "6-8", "rest": "2-3 min" },
+        { "name": "Soulevé de terre jambes tendues", "sets": 3, "reps": "8-10", "rest": "2 min" },
+        { "name": "Fentes marchées", "sets": 3, "reps": "10 / jambe", "rest": "90 s" },
+        { "name": "Mollets debout", "sets": 4, "reps": "12-15", "rest": "60 s" },
+        { "name": "Gainage", "sets": 3, "reps": "45 s", "rest": "45 s" }
+      ],
+      "subtasks": ["Échauffement 10 min", "Noter les charges"]
+    },
+    {
+      "id": "sport-cardio",
+      "title": "Sport · Cardio + mobilité",
+      "category": "sport",
+      "days": [6],
+      "start": "10:00",
+      "end": "11:00",
+      "details": "Footing ou vélo en zone facile, puis 15 min d'étirements.",
+      "exercises": [
+        { "name": "Footing zone 2", "sets": 1, "reps": "40 min" },
+        { "name": "Mobilité hanches / épaules", "sets": 1, "reps": "15 min" }
+      ]
+    },
+    {
+      "id": "repas-ptidej",
+      "title": "Petit-déjeuner",
+      "category": "repas",
+      "days": [1, 2, 3, 4, 5],
+      "start": "06:45",
+      "end": "07:05",
+      "why": "Avant les 45 min de route : glucides lents + protéines (flocons d'avoine, œufs ou fromage blanc) pour tenir la matinée de cours sans coup de barre."
+    },
+    {
+      "id": "repas-ptidej-we",
+      "title": "Petit-déjeuner",
+      "category": "repas",
+      "days": [6, 7],
+      "start": "09:00",
+      "end": "09:30",
+      "why": "Le samedi, au moins 1 h avant le cardio : assez pour avoir de l'énergie, pas assez lourd pour gêner pendant l'effort."
+    },
+    {
+      "id": "repas-dej",
+      "title": "Déjeuner",
+      "category": "repas",
+      "days": [1, 2, 3, 4, 5, 6, 7],
+      "start": "12:15",
+      "end": "12:55",
+      "why": "Repas principal de la journée : féculents + protéines + légumes. Il recharge pour l'après-midi de cours et prépare la séance du soir."
+    },
+    {
+      "id": "repas-collation",
+      "title": "Collation",
+      "category": "repas",
+      "days": [1, 4],
+      "start": "16:30",
+      "end": "16:45",
+      "why": "Les jours de muscu, ~2 h avant la séance : fruit + yaourt ou poignée d'oléagineux pour arriver à la salle avec du carburant, sans digestion en cours."
+    },
+    {
+      "id": "repas-diner",
+      "title": "Dîner",
+      "category": "repas",
+      "days": [1, 2, 3, 4, 5, 6, 7],
+      "start": "20:00",
+      "end": "20:40",
+      "why": "Après le sport ou la journée : protéines pour la récupération, féculents modérés, et assez tôt pour ne pas gêner le sommeil."
+    }
+  ],
+  "events": []
+}
