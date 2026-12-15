@@ -17,6 +17,9 @@ Il faut l'URL d'**export** de l'agenda, pas l'URL de la page `myplanning.jsp?tic
 Dans ADE Consult : bouton d'export de l'agenda → « Générer URL ». L'URL obtenue ressemble en général à
 `https://ade-consult.univ-artois.fr/jsp/custom/modules/plannings/anonymous_cal.jsp?...`.
 
+En attendant l'URL, Réglages → **Importer .ics** charge un fichier exporté d'ADE (pas de mise à jour automatique).
+Les titres ADE sont nettoyés (`icalTitleCleanup`) et classés (`icalCategoryRules`) selon `planning.json`.
+
 ## Données
 
 - `data/planning.json` : la base (catégories, trajets, sport, repas, événements fixes).
@@ -24,6 +27,11 @@ Dans ADE Consult : bouton d'export de l'agenda → « Générer URL ». L'URL ob
 - Coches, événements ajoutés, modifications faites dans l'app : stockés sur le téléphone (localStorage).
   Réglages → Exporter JSON pour les sauvegarder ou les transmettre.
 - Les cours importés sont rattachés par leur UID ADE : les sous-tâches cochées sur un cours survivent au rafraîchissement.
+
+## Sport
+
+Séances A et B les lundis, mercredis et vendredis à 19h00, en alternance : `"weeks": "impaire"` / `"paire"`
+(numéro de semaine ISO). Semaine impaire : A-B-A ; semaine paire : B-A-B.
 
 ## Trajets
 

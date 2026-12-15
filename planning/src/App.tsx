@@ -7,7 +7,7 @@ import { Timeline } from './components/Timeline';
 import { fmt, minutesOfDay } from './lib/dates';
 import { eventsForDay } from './lib/expand';
 import { checkReminders } from './lib/notify';
-import { useStore } from './lib/store';
+import { toPlanEvents, useStore } from './lib/store';
 import { useCategories } from './lib/useCategories';
 import type { PlanEvent } from './types';
 
@@ -38,13 +38,14 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const input = { base: s.base, localEvents: s.localEvents, icalEvents: s.ical.events, overrides: s.overrides, travelOverrides: s.travelOverrides };
+  const icalEvents = useMemo(() => toPlanEvents(s.ical.raw, s.base), [s.ical.raw, s.base]);
+  const input = { base: s.base, localEvents: s.localEvents, icalEvents, overrides: s.overrides, travelOverrides: s.travelOverrides };
   const weekStart = startOfWeek(selected, { weekStartsOn: 1 });
   const weekDays = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)), [weekStart.getTime()]);
   const weekEvents = useMemo(
     () => weekDays.map((d) => eventsForDay(d, input)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [weekDays, s.base, s.localEvents, s.ical.events, s.overrides, s.travelOverrides],
+    [weekDays, s.base, s.localEvents, icalEvents, s.overrides, s.travelOverrides],
   );
   const dayIndex = weekDays.findIndex((d) => isSameDay(d, selected));
   const dayEvents = weekEvents[dayIndex] ?? [];
@@ -107,7 +108,7 @@ export default function App() {
               {fmt(selected, 'MMMM')}
               <span className="text-muted"> {fmt(selected, 'yyyy')}</span>
             </h1>
-            <SyncStatus loading={ical.loading} error={ical.error} fetchedAt={ical.fetchedAt} />
+            <SyncStatus loading={ical.loading} error={ical.error} fetchedAt={ical.fetchedAt} origin={ical.origin} />
           </div>
           <div className="flex items-center gap-2">
             {!isToday(selected) && (
@@ -243,11 +244,24 @@ export default function App() {
   );
 }
 
-function SyncStatus({ loading, error, fetchedAt }: { loading?: boolean; error?: string; fetchedAt?: string }) {
+function SyncStatus({
+  loading,
+  error,
+  fetchedAt,
+  origin,
+}: {
+  loading?: boolean;
+  error?: string;
+  fetchedAt?: string;
+  origin?: 'url' | 'file';
+}) {
   let text = 'EDT jamais synchronisé';
   let color = '#8e8e93';
   if (loading) {
     text = 'Synchronisation de l’EDT…';
+  } else if (origin === 'file' && fetchedAt) {
+    text = `EDT : fichier du ${new Date(fetchedAt).toLocaleDateString('fr-FR', { day: 'numeric', month: 'numeric' })}`;
+    color = '#ff9f0a';
   } else if (error) {
     text = fetchedAt ? 'EDT hors ligne · dernière version gardée' : 'EDT non disponible';
     color = '#ff9f0a';

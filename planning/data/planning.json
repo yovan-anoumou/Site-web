@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "updatedAt": "2026-12-15",
   "settings": {
     "reminderMinutes": 15,
@@ -7,15 +7,51 @@
     "dayEndHour": 22
   },
   "categories": [
-    { "id": "cours", "label": "Cours", "color": "#5E9EFF" },
-    { "id": "sport", "label": "Sport", "color": "#32D583" },
-    { "id": "repas", "label": "Repas", "color": "#FFB040" },
-    { "id": "devoirs", "label": "Devoirs / SAÉ", "color": "#C17BFF" },
-    { "id": "trajet", "label": "Trajet", "color": "#8E9AAF" },
-    { "id": "perso", "label": "Perso", "color": "#FF6B8A" }
+    {
+      "id": "cours",
+      "label": "Cours",
+      "color": "#5E9EFF"
+    },
+    {
+      "id": "sport",
+      "label": "Sport",
+      "color": "#32D583"
+    },
+    {
+      "id": "repas",
+      "label": "Repas",
+      "color": "#FFB040"
+    },
+    {
+      "id": "devoirs",
+      "label": "Devoirs / SAÉ",
+      "color": "#C17BFF"
+    },
+    {
+      "id": "trajet",
+      "label": "Trajet",
+      "color": "#8E9AAF"
+    },
+    {
+      "id": "perso",
+      "label": "Perso",
+      "color": "#FF6B8A"
+    }
   ],
   "icalCategoryRules": [
-    { "pattern": "SA[EÉ]", "category": "devoirs" }
+    {
+      "pattern": "^SA[EÉ]",
+      "category": "devoirs"
+    },
+    {
+      "pattern": "^Projet tuteur",
+      "category": "devoirs"
+    }
+  ],
+  "icalTitleCleanup": [
+    "^S[1-6]\\s*:?\\s+",
+    "\\s*BDMRC\\s*1\\s*$",
+    "^R\\d\\.\\d+\\s*:\\s*"
   ],
   "travel": [
     {
@@ -23,71 +59,285 @@
       "label": "IUT",
       "minutesTo": 45,
       "minutesBack": 45,
-      "match": { "ical": true }
-    },
-    {
-      "id": "salle",
-      "label": "Salle de sport",
-      "minutesTo": 15,
-      "minutesBack": 15,
-      "match": { "keywords": ["salle de sport"] }
+      "match": {
+        "ical": true
+      }
     }
   ],
   "recurring": [
     {
-      "id": "sport-haut",
-      "title": "Sport · Haut du corps",
+      "id": "seance-a-impaire",
+      "title": "Séance A",
       "category": "sport",
-      "days": [1],
-      "start": "18:30",
-      "end": "19:45",
-      "location": "Salle de sport",
-      "details": "Exemple de séance, à remplacer par ton vrai programme.",
-      "exercises": [
-        { "name": "Développé couché", "sets": 4, "reps": "8-10", "rest": "2 min" },
-        { "name": "Tractions (ou tirage vertical)", "sets": 4, "reps": "6-10", "rest": "2 min" },
-        { "name": "Développé militaire haltères", "sets": 3, "reps": "10", "rest": "90 s" },
-        { "name": "Rowing haltère", "sets": 3, "reps": "10-12", "rest": "90 s" },
-        { "name": "Curl + extension triceps", "sets": 3, "reps": "12", "rest": "60 s" }
+      "days": [
+        1,
+        5
       ],
-      "subtasks": ["Échauffement 10 min", "Noter les charges"]
+      "weeks": "impaire",
+      "start": "19:00",
+      "end": "19:20",
+      "location": "Maison",
+      "details": "Environ 18 min. 1 min de repos après chaque duo de la supersérie, 1 min 30 entre deux blocs.",
+      "exercises": [
+        {
+          "name": "Échauffement : rotations des bras + 10 pompes faciles",
+          "sets": 1,
+          "reps": "2 min"
+        },
+        {
+          "name": "Pompes pieds surélevés",
+          "sets": 4,
+          "reps": "8-15",
+          "note": "Supersérie 1 : enchaîne direct avec les rowings"
+        },
+        {
+          "name": "Rowings sous la table",
+          "sets": 4,
+          "reps": "8-12",
+          "rest": "1 min après le duo",
+          "note": "Supersérie 1"
+        },
+        {
+          "name": "Dips",
+          "sets": 3,
+          "reps": "8-15",
+          "note": "Supersérie 2 : enchaîne direct avec les curls"
+        },
+        {
+          "name": "Curls sac à dos",
+          "sets": 3,
+          "reps": "10-15",
+          "rest": "1 min après le duo",
+          "note": "Supersérie 2"
+        },
+        {
+          "name": "Élévations latérales (bouteilles)",
+          "sets": 2,
+          "reps": "15-25",
+          "note": "Finisher : enchaîne direct avec le hollow hold"
+        },
+        {
+          "name": "Hollow hold",
+          "sets": 2,
+          "reps": "30 s",
+          "rest": "1 min après le duo",
+          "note": "Finisher"
+        }
+      ],
+      "subtasks": [
+        "Échauffement",
+        "Supersérie 1 (4 tours)",
+        "Supersérie 2 (3 tours)",
+        "Finisher (2 tours)"
+      ]
     },
     {
-      "id": "sport-bas",
-      "title": "Sport · Bas du corps",
+      "id": "seance-b-impaire",
+      "title": "Séance B",
       "category": "sport",
-      "days": [4],
-      "start": "18:30",
-      "end": "19:45",
-      "location": "Salle de sport",
-      "details": "Exemple de séance, à remplacer par ton vrai programme.",
-      "exercises": [
-        { "name": "Squat", "sets": 4, "reps": "6-8", "rest": "2-3 min" },
-        { "name": "Soulevé de terre jambes tendues", "sets": 3, "reps": "8-10", "rest": "2 min" },
-        { "name": "Fentes marchées", "sets": 3, "reps": "10 / jambe", "rest": "90 s" },
-        { "name": "Mollets debout", "sets": 4, "reps": "12-15", "rest": "60 s" },
-        { "name": "Gainage", "sets": 3, "reps": "45 s", "rest": "45 s" }
+      "days": [
+        3
       ],
-      "subtasks": ["Échauffement 10 min", "Noter les charges"]
+      "weeks": "impaire",
+      "start": "19:00",
+      "end": "19:20",
+      "location": "Maison",
+      "details": "Environ 18 min. 1 min de repos après chaque duo de la supersérie, 1 min 30 entre deux blocs.",
+      "exercises": [
+        {
+          "name": "Échauffement",
+          "sets": 1,
+          "reps": "2 min"
+        },
+        {
+          "name": "Pompes larges (descente en 3 s)",
+          "sets": 4,
+          "reps": "8-15",
+          "note": "Supersérie 1 : enchaîne direct avec les curls marteau"
+        },
+        {
+          "name": "Curls marteau sac à dos",
+          "sets": 4,
+          "reps": "10-15",
+          "rest": "1 min après le duo",
+          "note": "Supersérie 1"
+        },
+        {
+          "name": "Pompes diamant",
+          "sets": 3,
+          "reps": "max",
+          "note": "Supersérie 2 : enchaîne direct avec les curls poignets"
+        },
+        {
+          "name": "Curls poignets",
+          "sets": 3,
+          "reps": "15-20",
+          "rest": "1 min après le duo",
+          "note": "Supersérie 2"
+        },
+        {
+          "name": "Porter lourd en marchant",
+          "sets": 2,
+          "reps": "40 s",
+          "note": "Finisher : enchaîne direct avec les relevés de jambes"
+        },
+        {
+          "name": "Relevés de jambes",
+          "sets": 2,
+          "reps": "12-15",
+          "rest": "1 min après le duo",
+          "note": "Finisher"
+        }
+      ],
+      "subtasks": [
+        "Échauffement",
+        "Supersérie 1 (4 tours)",
+        "Supersérie 2 (3 tours)",
+        "Finisher (2 tours)"
+      ]
     },
     {
-      "id": "sport-cardio",
-      "title": "Sport · Cardio + mobilité",
+      "id": "seance-b-paire",
+      "title": "Séance B",
       "category": "sport",
-      "days": [6],
-      "start": "10:00",
-      "end": "11:00",
-      "details": "Footing ou vélo en zone facile, puis 15 min d'étirements.",
+      "days": [
+        1,
+        5
+      ],
+      "weeks": "paire",
+      "start": "19:00",
+      "end": "19:20",
+      "location": "Maison",
+      "details": "Environ 18 min. 1 min de repos après chaque duo de la supersérie, 1 min 30 entre deux blocs.",
       "exercises": [
-        { "name": "Footing zone 2", "sets": 1, "reps": "40 min" },
-        { "name": "Mobilité hanches / épaules", "sets": 1, "reps": "15 min" }
+        {
+          "name": "Échauffement",
+          "sets": 1,
+          "reps": "2 min"
+        },
+        {
+          "name": "Pompes larges (descente en 3 s)",
+          "sets": 4,
+          "reps": "8-15",
+          "note": "Supersérie 1 : enchaîne direct avec les curls marteau"
+        },
+        {
+          "name": "Curls marteau sac à dos",
+          "sets": 4,
+          "reps": "10-15",
+          "rest": "1 min après le duo",
+          "note": "Supersérie 1"
+        },
+        {
+          "name": "Pompes diamant",
+          "sets": 3,
+          "reps": "max",
+          "note": "Supersérie 2 : enchaîne direct avec les curls poignets"
+        },
+        {
+          "name": "Curls poignets",
+          "sets": 3,
+          "reps": "15-20",
+          "rest": "1 min après le duo",
+          "note": "Supersérie 2"
+        },
+        {
+          "name": "Porter lourd en marchant",
+          "sets": 2,
+          "reps": "40 s",
+          "note": "Finisher : enchaîne direct avec les relevés de jambes"
+        },
+        {
+          "name": "Relevés de jambes",
+          "sets": 2,
+          "reps": "12-15",
+          "rest": "1 min après le duo",
+          "note": "Finisher"
+        }
+      ],
+      "subtasks": [
+        "Échauffement",
+        "Supersérie 1 (4 tours)",
+        "Supersérie 2 (3 tours)",
+        "Finisher (2 tours)"
+      ]
+    },
+    {
+      "id": "seance-a-paire",
+      "title": "Séance A",
+      "category": "sport",
+      "days": [
+        3
+      ],
+      "weeks": "paire",
+      "start": "19:00",
+      "end": "19:20",
+      "location": "Maison",
+      "details": "Environ 18 min. 1 min de repos après chaque duo de la supersérie, 1 min 30 entre deux blocs.",
+      "exercises": [
+        {
+          "name": "Échauffement : rotations des bras + 10 pompes faciles",
+          "sets": 1,
+          "reps": "2 min"
+        },
+        {
+          "name": "Pompes pieds surélevés",
+          "sets": 4,
+          "reps": "8-15",
+          "note": "Supersérie 1 : enchaîne direct avec les rowings"
+        },
+        {
+          "name": "Rowings sous la table",
+          "sets": 4,
+          "reps": "8-12",
+          "rest": "1 min après le duo",
+          "note": "Supersérie 1"
+        },
+        {
+          "name": "Dips",
+          "sets": 3,
+          "reps": "8-15",
+          "note": "Supersérie 2 : enchaîne direct avec les curls"
+        },
+        {
+          "name": "Curls sac à dos",
+          "sets": 3,
+          "reps": "10-15",
+          "rest": "1 min après le duo",
+          "note": "Supersérie 2"
+        },
+        {
+          "name": "Élévations latérales (bouteilles)",
+          "sets": 2,
+          "reps": "15-25",
+          "note": "Finisher : enchaîne direct avec le hollow hold"
+        },
+        {
+          "name": "Hollow hold",
+          "sets": 2,
+          "reps": "30 s",
+          "rest": "1 min après le duo",
+          "note": "Finisher"
+        }
+      ],
+      "subtasks": [
+        "Échauffement",
+        "Supersérie 1 (4 tours)",
+        "Supersérie 2 (3 tours)",
+        "Finisher (2 tours)"
       ]
     },
     {
       "id": "repas-ptidej",
       "title": "Petit-déjeuner",
       "category": "repas",
-      "days": [1, 2, 3, 4, 5],
+      "days": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
       "start": "06:45",
       "end": "07:05",
       "why": "Avant les 45 min de route : glucides lents + protéines (flocons d'avoine, œufs ou fromage blanc) pour tenir la matinée de cours sans coup de barre."
@@ -96,37 +346,47 @@
       "id": "repas-ptidej-we",
       "title": "Petit-déjeuner",
       "category": "repas",
-      "days": [6, 7],
+      "days": [
+        6,
+        7
+      ],
       "start": "09:00",
       "end": "09:30",
-      "why": "Le samedi, au moins 1 h avant le cardio : assez pour avoir de l'énergie, pas assez lourd pour gêner pendant l'effort."
+      "why": "Le week-end, pas de route ni de cours : un petit-déjeuner plus tardif et plus calme, qui tient jusqu'au déjeuner."
     },
     {
       "id": "repas-dej",
       "title": "Déjeuner",
       "category": "repas",
-      "days": [1, 2, 3, 4, 5, 6, 7],
+      "days": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
       "start": "12:15",
       "end": "12:55",
       "why": "Repas principal de la journée : féculents + protéines + légumes. Il recharge pour l'après-midi de cours et prépare la séance du soir."
     },
     {
-      "id": "repas-collation",
-      "title": "Collation",
-      "category": "repas",
-      "days": [1, 4],
-      "start": "16:30",
-      "end": "16:45",
-      "why": "Les jours de muscu, ~2 h avant la séance : fruit + yaourt ou poignée d'oléagineux pour arriver à la salle avec du carburant, sans digestion en cours."
-    },
-    {
       "id": "repas-diner",
       "title": "Dîner",
       "category": "repas",
-      "days": [1, 2, 3, 4, 5, 6, 7],
+      "days": [
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7
+      ],
       "start": "20:00",
       "end": "20:40",
-      "why": "Après le sport ou la journée : protéines pour la récupération, féculents modérés, et assez tôt pour ne pas gêner le sommeil."
+      "why": "Assez tôt pour ne pas gêner le sommeil. Les lundis, mercredis et vendredis, il arrive 40 min après la séance : mets-y des protéines (viande, poisson, œufs, légumineuses) pour la récupération."
     }
   ],
   "events": []

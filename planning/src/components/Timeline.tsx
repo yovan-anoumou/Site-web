@@ -144,7 +144,7 @@ function EventBlock({
         className={`flex items-baseline gap-1.5 leading-tight ${compact ? 'text-[10px]' : 'text-[14px]'} font-semibold`}
         style={{ color: travel ? '#c7c7cc' : '#fff' }}
       >
-        <span className={compact ? 'line-clamp-3 break-words' : 'truncate'}>{e.title}</span>
+        <span className={compact ? 'line-clamp-3 [hyphens:auto] [overflow-wrap:anywhere]' : 'truncate'}>{e.title}</span>
         {!compact && short && <span className="shrink-0 text-[12px] font-normal text-white/60">{hm(e.start)}</span>}
       </div>
       {!compact && !short && (

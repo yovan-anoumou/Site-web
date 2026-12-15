@@ -28,6 +28,7 @@ function Num({ value, onChange }: { value: number; onChange: (n: number) => void
 export function Settings({ onClose }: { onClose: () => void }) {
   const s = useStore();
   const fileRef = useRef<HTMLInputElement>(null);
+  const icsRef = useRef<HTMLInputElement>(null);
   const [msg, setMsg] = useState('');
   const reminder = s.base.settings.reminderMinutes;
 
@@ -52,18 +53,35 @@ export function Settings({ onClose }: { onClose: () => void }) {
     <Sheet onClose={onClose} title={<span className="text-[20px] font-bold">Réglages</span>}>
       <Section title="Emploi du temps de la fac">
         <div className="px-4 py-3 text-[14px]">
-          {s.ical.error ? (
-            <p className="text-[#ff6961]">{s.ical.error}</p>
-          ) : (
-            <p className="text-white/80">{s.ical.events.length} cours en mémoire.</p>
-          )}
+          <p className="text-white/80">
+            {s.ical.raw.length} cours en mémoire
+            {s.ical.origin === 'file' ? ' (importés d’un fichier, pas de mise à jour auto)' : ''}.
+          </p>
+          {s.ical.error && <p className="mt-1 text-[#ff6961]">Synchro auto : {s.ical.error}</p>}
           <p className="mt-1 text-muted">
             Dernière mise à jour :{' '}
             {s.ical.fetchedAt ? new Date(s.ical.fetchedAt).toLocaleString('fr-FR') : 'jamais'}
           </p>
-          <Btn className="mt-3 w-full" onClick={() => s.refreshIcal()}>
-            {s.ical.loading ? 'Mise à jour…' : 'Rafraîchir maintenant'}
-          </Btn>
+          <div className="mt-3 grid grid-cols-2 gap-2">
+            <Btn onClick={() => s.refreshIcal()}>{s.ical.loading ? 'Mise à jour…' : 'Rafraîchir'}</Btn>
+            <Btn onClick={() => icsRef.current?.click()}>Importer .ics</Btn>
+          </div>
+          <input
+            ref={icsRef}
+            type="file"
+            accept=".ics,text/calendar"
+            className="hidden"
+            onChange={async (e) => {
+              const f = e.target.files?.[0];
+              e.target.value = '';
+              if (!f) return;
+              try {
+                setMsg(`${await s.importIcsFile(await f.text())} cours importés depuis le fichier.`);
+              } catch (err) {
+                setMsg(`Import .ics impossible : ${(err as Error).message}`);
+              }
+            }}
+          />
         </div>
       </Section>
 

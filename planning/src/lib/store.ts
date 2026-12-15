@@ -2,13 +2,14 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import fileData from '../../data/planning.json';
 import type { CategoryId, Override, PlanEvent, PlanningData, SubTask } from '../types';
-import type { EdtEvent } from '../../api/edt';
+import type { EdtEvent } from '../../shared/ics.js';
 
 const FILE = fileData as PlanningData;
 
 interface IcalState {
-  events: PlanEvent[];
+  raw: EdtEvent[];
   fetchedAt?: string;
+  origin?: 'url' | 'file';
   error?: string;
   loading?: boolean;
 }
@@ -32,6 +33,7 @@ interface State {
   notified: Record<string, number>;
 
   refreshIcal: () => Promise<void>;
+  importIcsFile: (text: string) => Promise<number>;
   toggleSubtask: (e: PlanEvent, subId: string) => void;
   addSubtask: (e: PlanEvent, label: string) => void;
   removeSubtask: (e: PlanEvent, subId: string) => void;
@@ -51,6 +53,25 @@ const uid = () => Math.random().toString(36).slice(2, 10);
 function icalCategory(title: string, base: PlanningData): CategoryId {
   for (const r of base.icalCategoryRules) if (new RegExp(r.pattern, 'i').test(title)) return r.category;
   return 'cours';
+}
+
+function cleanTitle(title: string, base: PlanningData): string {
+  let t = title;
+  for (const p of base.icalTitleCleanup ?? []) t = t.replace(new RegExp(p, 'i'), '');
+  return t.trim() || title;
+}
+
+export function toPlanEvents(list: EdtEvent[], base: PlanningData): PlanEvent[] {
+  return list.map((e) => ({
+    id: `ical:${e.uid}`,
+    title: cleanTitle(e.title, base),
+    start: e.start,
+    end: e.end,
+    location: e.location,
+    details: e.details,
+    category: icalCategory(e.title, base),
+    source: 'ical',
+  }));
 }
 
 export const useStore = create<State>()(
@@ -74,7 +95,7 @@ export const useStore = create<State>()(
         localEvents: [],
         overrides: {},
         travelOverrides: {},
-        ical: { events: [] },
+        ical: { raw: [] },
         notificationsOn: false,
         notified: {},
 
@@ -84,22 +105,20 @@ export const useStore = create<State>()(
             const r = await fetch('/api/edt');
             const body = await r.json().catch(() => ({ error: `Réponse invalide (${r.status})` }));
             if (!r.ok) throw new Error(body.error ?? `Erreur ${r.status}`);
-            const base = get().base;
-            const events: PlanEvent[] = (body.events as EdtEvent[]).map((e) => ({
-              id: `ical:${e.uid}`,
-              title: e.title,
-              start: e.start,
-              end: e.end,
-              location: e.location,
-              details: e.details,
-              category: icalCategory(e.title, base),
-              source: 'ical',
-            }));
-            set({ ical: { events, fetchedAt: body.fetchedAt } });
+            set({ ical: { raw: body.events as EdtEvent[], fetchedAt: body.fetchedAt, origin: 'url' } });
           } catch (err) {
             // On garde les derniers cours connus (affichage hors ligne).
             set((s) => ({ ical: { ...s.ical, loading: false, error: (err as Error).message } }));
           }
+        },
+
+        importIcsFile: async (text) => {
+          // Chargé à la demande : ical.js n'alourdit pas le démarrage de l'app.
+          const { parseIcs } = await import('../../shared/ics.js');
+          const raw = parseIcs(text);
+          if (!raw.length) throw new Error('Aucun cours trouvé dans ce fichier.');
+          set({ ical: { raw, fetchedAt: new Date().toISOString(), origin: 'file' } });
+          return raw.length;
         },
 
         toggleSubtask: (e, subId) =>
@@ -189,7 +208,7 @@ export const useStore = create<State>()(
         localEvents: s.localEvents,
         overrides: s.overrides,
         travelOverrides: s.travelOverrides,
-        ical: { events: s.ical.events, fetchedAt: s.ical.fetchedAt },
+        ical: { raw: s.ical.raw, fetchedAt: s.ical.fetchedAt, origin: s.ical.origin },
         notificationsOn: s.notificationsOn,
         notified: s.notified,
       }),
@@ -198,7 +217,7 @@ export const useStore = create<State>()(
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<State>;
         const base = p.base && p.base.version >= FILE.version ? p.base : FILE;
-        return { ...current, ...p, base, ical: { ...current.ical, ...p.ical } };
+        return { ...current, ...p, base, ical: { ...current.ical, ...p.ical, raw: p.ical?.raw ?? [] } };
       },
     },
   ),

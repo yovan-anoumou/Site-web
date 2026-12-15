@@ -52,6 +52,8 @@ export interface Recurring {
   why?: string;
   from?: string; // "yyyy-MM-dd"
   until?: string;
+  /** Une semaine sur deux : 'paire' ou 'impaire' (numéro de semaine ISO). */
+  weeks?: 'paire' | 'impaire';
 }
 
 export interface TravelRule {
@@ -76,6 +78,8 @@ export interface PlanningData {
   };
   categories: Category[];
   icalCategoryRules: { pattern: string; category: CategoryId }[];
+  /** Regex retirées des titres ADE (ex. préfixe « S4 », suffixe « BDMRC1 »). */
+  icalTitleCleanup?: string[];
   travel: TravelRule[];
   recurring: Recurring[];
   events: PlanEvent[];

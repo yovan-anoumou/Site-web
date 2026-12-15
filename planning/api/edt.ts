@@ -1,62 +1,10 @@
-import ICAL from 'ical.js';
 import type { IncomingMessage, ServerResponse } from 'node:http';
+import { parseIcs } from '../shared/ics.js';
 
 /**
  * Proxy iCal : lit uniquement process.env.ICAL_URL (aucun paramètre accepté,
  * donc pas de proxy ouvert), parse le flux et renvoie du JSON en heure de Paris.
  */
-
-export interface EdtEvent {
-  uid: string;
-  title: string;
-  start: string; // "yyyy-MM-ddTHH:mm" heure de Paris
-  end: string;
-  location?: string;
-  details?: string;
-}
-
-const parisFmt = new Intl.DateTimeFormat('sv-SE', {
-  timeZone: 'Europe/Paris',
-  year: 'numeric',
-  month: '2-digit',
-  day: '2-digit',
-  hour: '2-digit',
-  minute: '2-digit',
-  hourCycle: 'h23',
-});
-
-function toParis(d: Date): string {
-  // sv-SE donne "2026-12-15 08:00"
-  return parisFmt.format(d).replace(' ', 'T');
-}
-
-function cleanDescription(raw: string | null | undefined): string | undefined {
-  if (!raw) return undefined;
-  const lines = raw
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter((l) => l && !/^\(Export(é|e) le/i.test(l) && !/^\(Updated/i.test(l));
-  return lines.length ? lines.join('\n') : undefined;
-}
-
-export function parseIcs(text: string): EdtEvent[] {
-  const comp = new ICAL.Component(ICAL.parse(text));
-  const out: EdtEvent[] = [];
-  for (const v of comp.getAllSubcomponents('vevent')) {
-    const ev = new ICAL.Event(v);
-    if (!ev.startDate || !ev.endDate) continue;
-    out.push({
-      uid: ev.uid || `${ev.summary}-${ev.startDate.toString()}`,
-      title: (ev.summary || 'Cours').trim(),
-      start: toParis(ev.startDate.toJSDate()),
-      end: toParis(ev.endDate.toJSDate()),
-      location: ev.location?.trim() || undefined,
-      details: cleanDescription(ev.description),
-    });
-  }
-  out.sort((a, b) => a.start.localeCompare(b.start));
-  return out;
-}
 
 function send(res: ServerResponse, status: number, body: unknown, cache = 'no-store') {
   res.statusCode = status;

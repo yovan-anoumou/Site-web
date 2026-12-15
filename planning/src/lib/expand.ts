@@ -1,4 +1,5 @@
 import type { Override, PlanEvent, PlanningData, TravelRule } from '../types';
+import { getISOWeek } from 'date-fns';
 import { dayKey, isoDay, shift } from './dates';
 
 export interface ExpandInput {
@@ -71,6 +72,7 @@ export function eventsForDay(date: Date, input: ExpandInput): PlanEvent[] {
     if (!r.days.includes(wd)) continue;
     if (r.from && day < r.from) continue;
     if (r.until && day > r.until) continue;
+    if (r.weeks && (getISOWeek(date) % 2 === 0 ? 'paire' : 'impaire') !== r.weeks) continue;
     raw.push({
       id: `${r.id}@${day}`,
       title: r.title,
