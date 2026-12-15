@@ -1,0 +1,45 @@
+@import "tailwindcss";
+
+@theme {
+  --color-bg: #0d0c12;
+  --color-surface: #16151d;
+  --color-surface-2: #221f2d;
+  --color-line: #232130;
+  --color-muted: #8b8a9b;
+  --color-accent: #7c5cff;
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", Roboto, sans-serif;
+}
+
+html, body, #root { height: 100%; }
+body {
+  margin: 0;
+  background: radial-gradient(120% 60% at 50% 0%, #15121f 0%, var(--color-bg) 60%) fixed, var(--color-bg);
+  color: #f2f1f7;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+  user-select: none;
+}
+input, textarea, select { user-select: text; font-size: 16px; }
+.pt-safe { padding-top: env(safe-area-inset-top); }
+.pb-safe { padding-bottom: max(env(safe-area-inset-bottom), 12px); }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { scrollbar-width: none; }
+@keyframes sheet-in { from { transform: translateY(100%); } to { transform: translateY(0); } }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+.sheet { animation: sheet-in .28s cubic-bezier(.2,.8,.2,1); }
+.backdrop { animation: fade-in .2s ease; }
+
+.card {
+  border-radius: 20px;
+  background: linear-gradient(180deg, #17161f 0%, #121119 100%);
+  border: 1px solid rgb(255 255 255 / .04);
+}
+.label {
+  text-transform: uppercase;
+  letter-spacing: .14em;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--color-muted);
+}
