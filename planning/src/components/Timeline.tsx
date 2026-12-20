@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import type { PlanEvent } from '../types';
 import { fmt, hm, minutesOfDay } from '../lib/dates';
 import { layoutColumns } from '../lib/expand';
+import { exerciseProgress } from '../lib/stats';
 import { alpha, useCategories } from '../lib/useCategories';
 
 interface Props {
@@ -14,6 +15,10 @@ interface Props {
   compact?: boolean;
   onOpen: (e: PlanEvent) => void;
   onDayClick?: (d: Date) => void;
+  /** Vue jour : colonne utilisée pour le glisser-déposer. */
+  columnRef?: React.Ref<HTMLDivElement>;
+  onToggleTask?: (taskId: string) => void;
+  onDragTask?: (ev: React.PointerEvent, e: PlanEvent, offsetY: number) => void;
 }
 
 function useNowMinutes() {
@@ -25,7 +30,19 @@ function useNowMinutes() {
   return now.getHours() * 60 + now.getMinutes();
 }
 
-export function Timeline({ days, eventsByDay, startHour, endHour, hourHeight, compact, onOpen, onDayClick }: Props) {
+export function Timeline({
+  days,
+  eventsByDay,
+  startHour,
+  endHour,
+  hourHeight,
+  compact,
+  onOpen,
+  onDayClick,
+  columnRef,
+  onToggleTask,
+  onDragTask,
+}: Props) {
   const nowMin = useNowMinutes();
   const hours = Array.from({ length: endHour - startHour + 1 }, (_, i) => startHour + i);
   const height = (endHour - startHour) * hourHeight;
@@ -71,10 +88,15 @@ export function Timeline({ days, eventsByDay, startHour, endHour, hourHeight, co
         {/* Colonnes des jours */}
         <div className="absolute bottom-0 right-0 flex" style={{ left: gutter, top: 12, height }}>
           {days.map((d, i) => {
-            const evs = eventsByDay[i] ?? [];
+            // Les « journées entières » s'affichent au-dessus de la timeline, pas dedans.
+            const evs = (eventsByDay[i] ?? []).filter((e) => !e.allDay);
             const cols = layoutColumns(evs);
             return (
-              <div key={d.toISOString()} className={`relative flex-1 ${compact && i > 0 ? 'border-l border-line/50' : ''}`}>
+              <div
+                key={d.toISOString()}
+                ref={days.length === 1 ? columnRef : undefined}
+                className={`relative flex-1 ${compact && i > 0 ? 'border-l border-line/50' : ''}`}
+              >
                 {evs.map((e) => {
                   const s = minutesOfDay(e.start);
                   const en = Math.max(minutesOfDay(e.end), s + 15);
@@ -91,6 +113,8 @@ export function Timeline({ days, eventsByDay, startHour, endHour, hourHeight, co
                         width: `calc(${100 / n}% - ${compact ? 2 : 4}px)`,
                       }}
                       onOpen={onOpen}
+                      onToggleTask={onToggleTask}
+                      onDragTask={onDragTask}
                     />
                   );
                 })}
@@ -115,18 +139,73 @@ function EventBlock({
   compact,
   style,
   onOpen,
+  onToggleTask,
+  onDragTask,
 }: {
   e: PlanEvent;
   compact?: boolean;
   style: React.CSSProperties;
   onOpen: (e: PlanEvent) => void;
+  onToggleTask?: (taskId: string) => void;
+  onDragTask?: (ev: React.PointerEvent, e: PlanEvent, offsetY: number) => void;
 }) {
   const cats = useCategories();
   const color = cats[e.category]?.color ?? '#8e8e93';
-  const subs = e.subtasks ?? [];
-  const done = subs.filter((t) => t.done).length;
+  // Pastille d'avancement : exercices cochés pour le sport, sinon sous-tâches.
+  const subs = e.programId ? (e.exercises ?? []) : (e.subtasks ?? []);
+  const done = e.programId ? exerciseProgress(e).done : (e.subtasks ?? []).filter((t) => t.done).length;
   const travel = e.category === 'trajet';
   const short = (style.height as number) < (compact ? 30 : 44);
+  const isTask = e.source === 'task' && !!e.taskId;
+
+  // Tâche en vue jour : case à cocher à gauche, poignée de glisser à droite (zones tactiles de 40 px).
+  if (isTask && !compact) {
+    return (
+      <div
+        className="absolute flex items-start gap-1 overflow-hidden rounded-xl pl-1 pr-0.5"
+        style={{
+          ...style,
+          opacity: e.done ? 0.55 : 1,
+          background: `linear-gradient(100deg, ${alpha(color, 0.24)} 0%, ${alpha(color, 0.1)} 100%), #15141c`,
+          border: `1.5px solid ${alpha(color, 0.55)}`,
+        }}
+      >
+        <button
+          onClick={() => onToggleTask?.(e.taskId!)}
+          className="grid h-10 w-10 shrink-0 place-items-center"
+          aria-label={e.done ? 'Marquer non faite' : 'Marquer faite'}
+          style={{ marginTop: short ? -9 : -4 }}
+        >
+          <span
+            className="grid h-6 w-6 place-items-center rounded-full border-2 text-[13px] font-bold text-black"
+            style={{ borderColor: color, background: e.done ? color : 'transparent' }}
+          >
+            {e.done ? '✓' : ''}
+          </span>
+        </button>
+        <button onClick={() => onOpen(e)} className="min-w-0 flex-1 self-stretch py-1.5 text-left">
+          <div className={`truncate text-[14px] font-semibold leading-tight ${e.done ? 'line-through' : ''}`}>{e.title}</div>
+          {!short && (
+            <div className="mt-0.5 text-[12px] tabular-nums text-white/65">
+              {hm(e.start)} – {hm(e.end)}
+            </div>
+          )}
+        </button>
+        <div
+          onPointerDown={(ev) => {
+            const top = (ev.currentTarget.parentElement as HTMLElement).getBoundingClientRect().top;
+            onDragTask?.(ev, e, ev.clientY - top);
+          }}
+          className="grid h-10 w-10 shrink-0 cursor-grab touch-none place-items-center text-[20px] text-white/50"
+          style={{ marginTop: short ? -9 : -4 }}
+          aria-label="Déplacer"
+          role="button"
+        >
+          ⠿
+        </div>
+      </div>
+    );
+  }
 
   return (
     <button
@@ -136,6 +215,7 @@ function EventBlock({
       }`}
       style={{
         ...style,
+        opacity: e.done ? 0.55 : 1,
         background: travel
           ? alpha(color, 0.06)
           : `linear-gradient(100deg, ${alpha(color, 0.24)} 0%, ${alpha(color, 0.1)} 100%), #15141c`,

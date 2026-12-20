@@ -2,20 +2,25 @@ import { addDays, addWeeks, isSameDay, isToday, startOfWeek } from 'date-fns';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Dashboard } from './components/Dashboard';
 import { EventForm } from './components/EventForm';
-import { IconCheck, IconFlame, IconGear, IconPlus } from './components/Icons';
+import { IconCheck, IconChevron, IconFlame, IconGear, IconPlus } from './components/Icons';
+import { TaskSheet } from './components/TaskSheet';
+import { ProgramEditor } from './components/ProgramEditor';
+import { doneThisWeek, EveningRitual, MorningRitual } from './components/Rituals';
+import { UnscheduledList } from './components/UnscheduledList';
+import { DragGhost, useTaskDrag } from './lib/useTaskDrag';
 import { EventSheet } from './components/EventSheet';
 import { Settings } from './components/Settings';
 import { Timeline } from './components/Timeline';
-import { fmt, minutesOfDay } from './lib/dates';
+import { dayKey, fmt, minutesOfDay } from './lib/dates';
 import { eventsForDay } from './lib/expand';
 import { checkReminders } from './lib/notify';
 import { sportStreak } from './lib/stats';
-import { toPlanEvents, useStore } from './lib/store';
+import { googleToPlanEvents, toPlanEvents, useStore } from './lib/store';
 import { useCategories } from './lib/useCategories';
-import type { PlanEvent } from './types';
+import type { PlanEvent, Task } from './types';
 
 type View = 'day' | 'week';
-const STALE_MS = 5 * 60 * 1000;
+const REFRESH_MS = 5 * 60 * 1000;
 
 export default function App() {
   const s = useStore();
@@ -25,31 +30,62 @@ export default function App() {
   const [openId, setOpenId] = useState<string | null>(null);
   const [editing, setEditing] = useState<PlanEvent | 'new' | null>(null);
   const [settings, setSettings] = useState(false);
+  const [taskEditing, setTaskEditing] = useState<Task | 'new' | null>(null);
+  const [programEditing, setProgramEditing] = useState<string | null>(null);
+  // Rituel du matin : ouvert automatiquement au premier lancement de la journée.
+  const [ritual, setRitual] = useState<'morning' | 'evening' | null>(() =>
+    useStore.getState().lastMorning !== dayKey(new Date()) ? 'morning' : null,
+  );
+  const columnRef = useRef<HTMLDivElement>(null);
   const mainRef = useRef<HTMLElement>(null);
   const headerRef = useRef<HTMLElement>(null);
   const touch = useRef<{ x: number; y: number } | null>(null);
 
-  // Rafraîchissement de l'emploi du temps : à l'ouverture et au retour sur l'app.
+  // Rafraîchissement fac + Google : à l'ouverture, au retour sur l'app (au plus 1 fois / 30 s)
+  // et toutes les 5 minutes tant que l'app est affichée.
   useEffect(() => {
-    s.refreshIcal();
-    const onVis = () => {
+    let last = 0;
+    const refresh = () => {
       const st = useStore.getState();
-      const age = st.ical.fetchedAt ? Date.now() - new Date(st.ical.fetchedAt).getTime() : Infinity;
-      if (document.visibilityState === 'visible' && age > STALE_MS && !st.ical.loading) st.refreshIcal();
+      if (st.ical.loading || st.google.loading || Date.now() - last < 30_000) return;
+      last = Date.now();
+      st.refreshIcal();
     };
+    refresh();
+    const onVis = () => {
+      if (document.visibilityState !== 'visible') return;
+      refresh();
+      // Nouveau jour depuis la dernière ouverture : on repropose le rituel du matin.
+      if (useStore.getState().lastMorning !== dayKey(new Date())) setRitual('morning');
+    };
+    const timer = setInterval(() => document.visibilityState === 'visible' && refresh(), REFRESH_MS);
     document.addEventListener('visibilitychange', onVis);
-    return () => document.removeEventListener('visibilitychange', onVis);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVis);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const icalEvents = useMemo(() => toPlanEvents(s.ical.raw, s.base), [s.ical.raw, s.base]);
-  const input = { base: s.base, localEvents: s.localEvents, icalEvents, overrides: s.overrides, travelOverrides: s.travelOverrides };
+  const googleEvents = useMemo(() => googleToPlanEvents(s.google.raw), [s.google.raw]);
+  const input = {
+    base: s.base,
+    localEvents: s.localEvents,
+    icalEvents,
+    googleEvents,
+    tasks: s.tasks,
+    programOverrides: s.programOverrides,
+    exerciseChecks: s.exerciseChecks,
+    overrides: s.overrides,
+    travelOverrides: s.travelOverrides,
+  };
   const weekStart = startOfWeek(selected, { weekStartsOn: 1 });
   const weekDays = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)), [weekStart.getTime()]);
   const weekEvents = useMemo(
     () => weekDays.map((d) => eventsForDay(d, input)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [weekDays, s.base, s.localEvents, icalEvents, s.overrides, s.travelOverrides],
+    [weekDays, s.base, s.localEvents, icalEvents, googleEvents, s.tasks, s.programOverrides, s.exerciseChecks, s.overrides, s.travelOverrides],
   );
   const dayIndex = weekDays.findIndex((d) => isSameDay(d, selected));
   const dayEvents = weekEvents[dayIndex] ?? [];
@@ -104,6 +140,25 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, selected.toDateString(), startHour]);
 
+  // Glisser-déposer des tâches sur la timeline du jour affiché.
+  const drag = useTaskDrag({
+    column: () => columnRef.current,
+    scroller: () => mainRef.current,
+    startHour,
+    endHour,
+    hourHeight,
+    onDrop: (taskId, m) =>
+      s.placeTask(taskId, dayKey(selected), `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`),
+  });
+  const dayKeySel = dayKey(selected);
+  const dayTasks = s.tasks.filter((t) => t.date === dayKeySel);
+  const unscheduled = dayTasks.filter((t) => !t.start);
+  const openItem = (e: PlanEvent) => {
+    const t = e.taskId ? s.tasks.find((x) => x.id === e.taskId) : undefined;
+    if (t) setTaskEditing(t);
+    else setOpenId(e.id);
+  };
+
   const move = (dir: 1 | -1) => setSelected((d) => (view === 'day' ? addDays(d, dir) : addWeeks(d, dir)));
 
   const openEvent = openId ? shown.flat().find((e) => e.id === openId) : undefined;
@@ -116,9 +171,15 @@ export default function App() {
   const streak = useMemo(
     () => sportStreak(input),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [s.base, s.overrides, s.localEvents],
+    [s.base, s.overrides, s.localEvents, s.programOverrides, s.exerciseChecks],
   );
-  const weekDone = weekEvents.flat().reduce((n, e) => n + (e.subtasks?.filter((t) => t.done).length ?? 0), 0);
+  // Compteur : tâches cochées depuis lundi (semaine en cours).
+  const weekDone = doneThisWeek(s.tasks);
+  const todayEvents = useMemo(
+    () => eventsForDay(new Date(), input),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [weekEvents],
+  );
 
   return (
     <div className="flex h-dvh flex-col">
@@ -141,7 +202,7 @@ export default function App() {
           <div className="flex items-center justify-between gap-3">
             <div className="text-[16px] text-muted">{isToday(selected) ? greeting : fmt(selected, 'EEEE').replace(/^./, (c) => c.toUpperCase())}</div>
             <div className="flex shrink-0 items-center gap-2">
-            <div className="flex items-center gap-1.5 rounded-xl bg-accent px-2.5 py-1.5 text-[14px] font-bold shadow-[0_6px_24px_-6px_#7c5cff]" title="Sous-tâches cochées cette semaine">
+            <div className="flex items-center gap-1.5 rounded-xl bg-accent px-2.5 py-1.5 text-[14px] font-bold shadow-[0_6px_24px_-6px_#7c5cff]" title="Tâches faites cette semaine" aria-label={`${weekDone} tâches faites cette semaine`}>
               <IconCheck size={17} />
               {weekDone}
             </div>
@@ -152,10 +213,20 @@ export default function App() {
             </div>
           </div>
           </div>
-            <h1 className="mt-1 whitespace-nowrap text-[32px] font-bold leading-tight tracking-tight">
+          <div className="mt-1 flex items-center justify-between">
+            <h1 className="whitespace-nowrap text-[32px] font-bold leading-tight tracking-tight">
               {isToday(selected) ? 'Aujourd’hui' : fmt(selected, 'd MMMM')}
             </h1>
-            <SyncStatus loading={ical.loading} error={ical.error} fetchedAt={ical.fetchedAt} origin={ical.origin} date={selected} />
+            <div className="flex gap-2">
+              <button onClick={() => move(-1)} className="grid h-11 w-11 place-items-center rounded-2xl border border-white/5 bg-surface" aria-label={view === 'day' ? 'Jour précédent' : 'Semaine précédente'}>
+                <IconChevron dir="left" size={22} />
+              </button>
+              <button onClick={() => move(1)} className="grid h-11 w-11 place-items-center rounded-2xl border border-white/5 bg-surface" aria-label={view === 'day' ? 'Jour suivant' : 'Semaine suivante'}>
+                <IconChevron size={22} />
+              </button>
+            </div>
+          </div>
+            <SyncStatus loading={ical.loading} error={ical.error ?? s.google.error} fetchedAt={ical.fetchedAt ?? s.google.fetchedAt} origin={ical.origin} date={selected} />
         </div>
 
         <div className="mx-5 mt-4 flex items-center gap-2">
@@ -227,7 +298,34 @@ export default function App() {
         )}
       </header>
         {view === 'day' && (
-          <Dashboard day={selected} events={dayEvents} onOpen={(e) => setOpenId(e.id)} onAdd={() => setEditing('new')} />
+          <>
+            <Dashboard day={selected} events={dayEvents} tasks={dayTasks} onOpen={openItem} onAdd={() => setTaskEditing('new')} />
+            {isToday(selected) && (
+              <div className="mx-5 mb-4 grid grid-cols-2 gap-2.5">
+                <button onClick={() => setRitual('morning')} className="card min-h-12 text-[15px] font-semibold">
+                  ☀️ Rituel du matin
+                </button>
+                <button
+                  onClick={() => setRitual('evening')}
+                  className={`min-h-12 rounded-[20px] text-[15px] font-semibold ${
+                    s.lastClosed === dayKeySel ? 'card text-muted' : 'bg-accent/20 text-[#c4b5fd] shadow-[inset_0_0_0_1px_#7c5cff55]'
+                  }`}
+                >
+                  🌙 {s.lastClosed === dayKeySel ? 'Journée clôturée' : 'Clôturer la journée'}
+                </button>
+              </div>
+            )}
+            <UnscheduledList
+              tasks={unscheduled}
+              allDay={dayEvents.filter((e) => e.allDay)}
+              onToggle={s.toggleTask}
+              onOpen={(t) => setTaskEditing(t)}
+              onOpenEvent={(e) => setOpenId(e.id)}
+              onDragStart={(ev, t) =>
+                drag.start(ev, { taskId: t.id, title: t.title, color: cats[t.category]?.color ?? '#7c5cff', duration: t.duration, offsetY: 0 })
+              }
+            />
+          </>
         )}
         <div className={view === 'day' ? 'pr-3' : 'pr-1'}>
           <Timeline
@@ -237,7 +335,18 @@ export default function App() {
             endHour={endHour}
             hourHeight={hourHeight}
             compact={view === 'week'}
-            onOpen={(e) => setOpenId(e.id)}
+            onOpen={openItem}
+            columnRef={columnRef}
+            onToggleTask={s.toggleTask}
+            onDragTask={(ev, e, offsetY) =>
+              drag.start(ev, {
+                taskId: e.taskId!,
+                title: e.title,
+                color: cats[e.category]?.color ?? '#7c5cff',
+                duration: s.tasks.find((t) => t.id === e.taskId)?.duration ?? 30,
+                offsetY,
+              })
+            }
             onDayClick={(d) => {
               setSelected(d);
               setView('day');
@@ -248,7 +357,7 @@ export default function App() {
 
       {view === 'week' && (
         <button
-          onClick={() => setEditing('new')}
+          onClick={() => setTaskEditing('new')}
           className="fixed bottom-[max(env(safe-area-inset-bottom),20px)] right-5 z-30 grid h-14 w-14 place-items-center rounded-2xl bg-accent text-white shadow-[0_8px_30px_-4px_#7c5cff] active:scale-95 transition"
           aria-label="Ajouter un événement"
         >
@@ -257,7 +366,15 @@ export default function App() {
       )}
 
       {openEvent && !editing && (
-        <EventSheet e={openEvent} onClose={() => setOpenId(null)} onEdit={() => setEditing(openEvent)} />
+        <EventSheet
+          e={openEvent}
+          onClose={() => setOpenId(null)}
+          onEdit={() => setEditing(openEvent)}
+          onEditProgram={(id) => {
+            setOpenId(null);
+            setProgramEditing(id);
+          }}
+        />
       )}
       {editing && (
         <EventForm
@@ -269,7 +386,22 @@ export default function App() {
           }}
         />
       )}
-      {settings && <Settings onClose={() => setSettings(false)} />}
+      {settings && (
+        <Settings
+          onClose={() => setSettings(false)}
+          onEditProgram={(id) => {
+            setSettings(false);
+            setProgramEditing(id);
+          }}
+        />
+      )}
+      {programEditing && <ProgramEditor programId={programEditing} onClose={() => setProgramEditing(null)} />}
+      {taskEditing && (
+        <TaskSheet task={taskEditing === 'new' ? undefined : taskEditing} day={selected} onClose={() => setTaskEditing(null)} />
+      )}
+      {ritual === 'morning' && <MorningRitual events={todayEvents} onClose={() => setRitual(null)} />}
+      {ritual === 'evening' && <EveningRitual onClose={() => setRitual(null)} />}
+      <DragGhost drag={drag.drag} target={drag.target} hourHeight={hourHeight} />
     </div>
   );
 }

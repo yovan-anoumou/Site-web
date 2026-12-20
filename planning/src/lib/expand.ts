@@ -1,4 +1,4 @@
-import type { Override, PlanEvent, PlanningData, TravelRule } from '../types';
+import type { Override, PlanEvent, PlanningData, SportProgram, Task, TravelRule } from '../types';
 import { getISOWeek } from 'date-fns';
 import { dayKey, isoDay, shift } from './dates';
 
@@ -6,6 +6,11 @@ export interface ExpandInput {
   base: PlanningData;
   localEvents: PlanEvent[];
   icalEvents: PlanEvent[];
+  /** Google Agenda (lecture seule). */
+  googleEvents?: PlanEvent[];
+  tasks: Task[];
+  programOverrides?: Record<string, SportProgram>;
+  exerciseChecks?: Record<string, string[]>;
   overrides: Record<string, Override>;
   travelOverrides: Record<string, { minutesTo: number; minutesBack: number }>;
 }
@@ -17,8 +22,9 @@ function applyOverride(e: PlanEvent, ov?: Override): PlanEvent | null {
 }
 
 function matches(rule: TravelRule, e: PlanEvent): boolean {
-  if (e.category === 'trajet') return false;
+  if (e.category === 'trajet' || e.allDay) return false;
   const m = rule.match;
+  if (e.source === 'task' || e.source === 'google') return false;
   if (m.ical && e.source === 'ical') return true;
   if (m.categories?.includes(e.category)) return true;
   if (m.keywords?.length) {
@@ -73,15 +79,22 @@ export function eventsForDay(date: Date, input: ExpandInput): PlanEvent[] {
     if (r.from && day < r.from) continue;
     if (r.until && day > r.until) continue;
     if (r.weeks && (getISOWeek(date) % 2 === 0 ? 'paire' : 'impaire') !== r.weeks) continue;
+    const id = `${r.id}@${day}`;
+    // Séance de sport : tout vient du programme (planning.json, ou version modifiée dans l'app).
+    const prog = r.program ? (input.programOverrides?.[r.program] ?? input.base.sportPrograms?.[r.program]) : undefined;
+    if (r.program && !prog) continue;
+    const start = `${day}T${prog ? prog.start : r.start}`;
     raw.push({
-      id: `${r.id}@${day}`,
-      title: r.title,
-      start: `${day}T${r.start}`,
-      end: `${day}T${r.end}`,
+      id,
+      title: prog ? prog.title : (r.title ?? ''),
+      start,
+      end: prog ? shift(start, prog.duration) : `${day}T${r.end}`,
       category: r.category,
       location: r.location,
-      details: r.details,
-      exercises: r.exercises,
+      details: prog ? prog.notes : r.details,
+      exercises: prog ? prog.exercises : r.exercises,
+      programId: r.program,
+      exercisesDone: r.program ? (input.exerciseChecks?.[id] ?? []) : undefined,
       why: r.why,
       subtasks: r.subtasks?.map((label, i) => ({ id: String(i), label, done: false })),
       source: 'recurring',
@@ -89,7 +102,28 @@ export function eventsForDay(date: Date, input: ExpandInput): PlanEvent[] {
   }
   for (const e of input.base.events) if (e.start.startsWith(day)) raw.push({ ...e, source: 'base' });
   for (const e of input.localEvents) if (e.start.startsWith(day)) raw.push({ ...e, source: 'local' });
-  for (const e of input.icalEvents) if (e.start.startsWith(day)) raw.push(e);
+  // Événements importés : une journée entière peut couvrir plusieurs jours (fin exclue).
+  const onDay = (e: PlanEvent) =>
+    e.allDay ? e.start.slice(0, 10) <= day && (day < e.end.slice(0, 10) || e.start.slice(0, 10) === day) : e.start.startsWith(day);
+  for (const e of input.icalEvents) if (onDay(e)) raw.push(e);
+  for (const e of input.googleEvents ?? []) if (onDay(e)) raw.push(e);
+
+  // Tâches placées sur un créneau : elles deviennent des blocs (non concernés par les trajets).
+  for (const t of input.tasks) {
+    if (t.date !== day || !t.start) continue;
+    const start = `${day}T${t.start}`;
+    raw.push({
+      id: `task:${t.id}`,
+      taskId: t.id,
+      title: t.title,
+      start,
+      end: shift(start, t.duration),
+      category: t.category,
+      details: t.notes,
+      done: t.done,
+      source: 'task',
+    });
+  }
 
   const visible = raw
     .map((e) => applyOverride(e, input.overrides[e.id]))

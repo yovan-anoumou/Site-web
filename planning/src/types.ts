@@ -1,4 +1,5 @@
-export type CategoryId = 'cours' | 'sport' | 'repas' | 'devoirs' | 'trajet' | 'perso';
+// 'repas' n'est plus utilisé (conservé pour lire d'anciennes sauvegardes) ; 'agenda' = Google Agenda.
+export type CategoryId = 'cours' | 'sport' | 'repas' | 'devoirs' | 'trajet' | 'perso' | 'agenda';
 
 export interface Category {
   id: CategoryId;
@@ -13,6 +14,8 @@ export interface SubTask {
 }
 
 export interface Exercise {
+  /** Identifiant stable : la case cochée reste attachée à l'exercice même si on réordonne. */
+  id?: string;
   name: string;
   sets: number;
   reps: string; // "8-10", "30 s", "max"…
@@ -20,7 +23,8 @@ export interface Exercise {
   note?: string;
 }
 
-export type EventSource = 'base' | 'local' | 'recurring' | 'ical' | 'auto';
+// ical = fac, google = Google Agenda (lecture seule), task = tâche placée sur un créneau.
+export type EventSource = 'base' | 'local' | 'recurring' | 'ical' | 'google' | 'auto' | 'task';
 
 /** Événement concret, daté (instance affichée). */
 export interface PlanEvent {
@@ -35,16 +39,55 @@ export interface PlanEvent {
   exercises?: Exercise[];
   why?: string;
   source?: EventSource;
+  /** Pour les blocs issus d'une tâche. */
+  taskId?: string;
+  /** Pour une séance de sport : type de programme et exercices cochés (ids). */
+  programId?: string;
+  exercisesDone?: string[];
+  done?: boolean;
+  allDay?: boolean;
 }
 
-/** Modèle récurrent (sport, repas…) : 1 = lundi … 7 = dimanche. */
-export interface Recurring {
+/**
+ * Tâche personnelle (modifiable). Trois états de placement :
+ * - date absente : « en attente » (proposée au rituel du matin) ;
+ * - date sans heure : liste « Sans heure » au-dessus de la timeline ;
+ * - date + heure : bloc dans la timeline.
+ */
+export interface Task {
   id: string;
   title: string;
   category: CategoryId;
-  days: number[];
+  duration: number; // minutes
+  notes?: string;
+  done: boolean;
+  doneAt?: string; // ISO, pour le compteur de la semaine
+  date?: string; // "yyyy-MM-dd"
+  start?: string; // "HH:mm"
+  createdAt: string;
+}
+
+/** Programme d'un type de séance (A, B…), saisi une fois et modifiable dans l'app. */
+export interface SportProgram {
+  title: string;
   start: string; // "HH:mm"
-  end: string;
+  duration: number; // minutes
+  notes?: string;
+  exercises: Exercise[];
+}
+
+/**
+ * Modèle récurrent : 1 = lundi … 7 = dimanche.
+ * Avec `program`, titre / heure / durée / exercices viennent du programme de sport.
+ */
+export interface Recurring {
+  id: string;
+  title?: string;
+  program?: string;
+  category: CategoryId;
+  days: number[];
+  start?: string; // "HH:mm"
+  end?: string;
   location?: string;
   details?: string;
   subtasks?: string[];
@@ -82,6 +125,7 @@ export interface PlanningData {
   icalTitleCleanup?: string[];
   travel: TravelRule[];
   recurring: Recurring[];
+  sportPrograms?: Record<string, SportProgram>;
   events: PlanEvent[];
 }
 

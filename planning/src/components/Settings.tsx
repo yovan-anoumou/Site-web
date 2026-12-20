@@ -25,7 +25,7 @@ function Num({ value, onChange }: { value: number; onChange: (n: number) => void
   );
 }
 
-export function Settings({ onClose }: { onClose: () => void }) {
+export function Settings({ onClose, onEditProgram }: { onClose: () => void; onEditProgram: (id: string) => void }) {
   const s = useStore();
   const fileRef = useRef<HTMLInputElement>(null);
   const icsRef = useRef<HTMLInputElement>(null);
@@ -51,6 +51,55 @@ export function Settings({ onClose }: { onClose: () => void }) {
 
   return (
     <Sheet onClose={onClose} title={<span className="text-[20px] font-bold">Réglages</span>}>
+      <Section title="Programmes de sport">
+        {Object.entries({ ...s.base.sportPrograms, ...s.programOverrides }).map(([id, p]) => (
+          <button
+            key={id}
+            onClick={() => onEditProgram(id)}
+            className="flex min-h-14 w-full items-center justify-between border-b border-line px-4 text-left last:border-0"
+          >
+            <span className="text-[15px] font-medium">{p.title}</span>
+            <span className="text-[13px] text-muted">
+              {p.start} · {p.duration} min · {p.exercises.length} exercices ›
+            </span>
+          </button>
+        ))}
+      </Section>
+
+      <Section title="Clé d’accès">
+        <div className="px-4 py-3">
+          <input
+            type="password"
+            autoComplete="off"
+            placeholder="Même valeur que ACCESS_KEY sur Vercel"
+            defaultValue={s.accessKey}
+            onBlur={(e) => {
+              s.setAccessKey(e.target.value);
+              s.refreshIcal();
+            }}
+            className="min-h-12 w-full rounded-xl bg-bg px-3 text-[16px] outline-none placeholder:text-muted"
+            aria-label="Clé d’accès"
+          />
+          <p className="mt-2 text-[12px] leading-snug text-muted">
+            Protège ton agenda : sans cette clé, le serveur refuse de donner tes événements.
+          </p>
+        </div>
+      </Section>
+
+      <Section title="Google Agenda">
+        <div className="px-4 py-3 text-[14px]">
+          {s.google.configured === false ? (
+            <p className="text-muted">Non configuré : ajoute la variable GOOGLE_ICS_URL sur Vercel.</p>
+          ) : (
+            <p className="text-white/80">{s.google.raw.length} événements en mémoire (lecture seule).</p>
+          )}
+          {s.google.error && <p className="mt-1 text-[#ff6961]">{s.google.error}</p>}
+          <p className="mt-1 text-muted">
+            Dernière mise à jour : {s.google.fetchedAt ? new Date(s.google.fetchedAt).toLocaleString('fr-FR') : 'jamais'}
+          </p>
+        </div>
+      </Section>
+
       <Section title="Emploi du temps de la fac">
         <div className="px-4 py-3 text-[14px]">
           <p className="text-white/80">

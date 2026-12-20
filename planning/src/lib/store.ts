@@ -1,11 +1,12 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import fileData from '../../data/planning.json';
-import type { CategoryId, Override, PlanEvent, PlanningData, SubTask } from '../types';
-import type { EdtEvent } from '../../shared/ics.js';
+import type { CategoryId, Override, PlanEvent, PlanningData, SportProgram, SubTask, Task } from '../types';
+import type { EdtEvent } from '../../api/agenda';
 
 const FILE = fileData as PlanningData;
 
+/** Cache local d'une source de calendrier (affichage hors ligne). */
 interface IcalState {
   raw: EdtEvent[];
   fetchedAt?: string;
@@ -21,6 +22,9 @@ export interface ExportFile {
   localEvents: PlanEvent[];
   overrides: Record<string, Override>;
   travelOverrides: Record<string, { minutesTo: number; minutesBack: number }>;
+  tasks?: Task[];
+  programOverrides?: Record<string, SportProgram>;
+  exerciseChecks?: Record<string, string[]>;
 }
 
 interface State {
@@ -28,11 +32,35 @@ interface State {
   localEvents: PlanEvent[];
   overrides: Record<string, Override>;
   travelOverrides: Record<string, { minutesTo: number; minutesBack: number }>;
+  /** Emploi du temps de la fac (FAC_ICS_URL ou fichier importé). */
   ical: IcalState;
+  /** Google Agenda (GOOGLE_ICS_URL), lecture seule. */
+  google: IcalState & { configured?: boolean };
+  tasks: Task[];
+  /** Programmes de sport modifiés dans l'app (remplacent ceux de planning.json). */
+  programOverrides: Record<string, SportProgram>;
+  /** Exercices cochés : id de la séance du jour ("seance-a@2026-12-14") → ids d'exercices. */
+  exerciseChecks: Record<string, string[]>;
+  /** Jour ("yyyy-MM-dd") du dernier rituel du matin fait et de la dernière clôture. */
+  lastMorning?: string;
+  lastClosed?: string;
+  /** Clé d'accès à /api/agenda (variable ACCESS_KEY sur Vercel), gardée sur le téléphone. */
+  accessKey: string;
+  setAccessKey: (k: string) => void;
   notificationsOn: boolean;
   notified: Record<string, number>;
 
   refreshIcal: () => Promise<void>;
+  addTask: (t: Omit<Task, 'id' | 'createdAt' | 'done'>) => string;
+  updateTask: (id: string, patch: Partial<Task>) => void;
+  toggleTask: (id: string) => void;
+  deleteTask: (id: string) => void;
+  setRitual: (kind: 'morning' | 'evening', day: string) => void;
+  /** Enregistre un programme (undefined = revenir à celui de planning.json). */
+  setProgram: (id: string, p: SportProgram | undefined) => void;
+  toggleExercise: (sessionId: string, exerciseId: string) => void;
+  /** Place une tâche : date (undefined = en attente) et heure (undefined = sans heure). */
+  placeTask: (id: string, date: string | undefined, start: string | undefined) => void;
   importIcsFile: (text: string) => Promise<number>;
   toggleSubtask: (e: PlanEvent, subId: string) => void;
   addSubtask: (e: PlanEvent, label: string) => void;
@@ -61,8 +89,24 @@ function cleanTitle(title: string, base: PlanningData): string {
   return t.trim() || title;
 }
 
+/** Événements Google Agenda → blocs de couleur « agenda », non modifiables. */
+export function googleToPlanEvents(list: EdtEvent[]): PlanEvent[] {
+  return list.map((e) => ({
+    id: `google:${e.uid}`,
+    title: e.title,
+    start: e.start,
+    end: e.end,
+    location: e.location,
+    details: e.details,
+    allDay: e.allDay,
+    category: 'agenda',
+    source: 'google',
+  }));
+}
+
 export function toPlanEvents(list: EdtEvent[], base: PlanningData): PlanEvent[] {
   return list.map((e) => ({
+    allDay: e.allDay,
     id: `ical:${e.uid}`,
     title: cleanTitle(e.title, base),
     start: e.start,
@@ -96,32 +140,90 @@ export const useStore = create<State>()(
         overrides: {},
         travelOverrides: {},
         ical: { raw: [] },
+        google: { raw: [] },
+        tasks: [],
+        accessKey: '',
+        setAccessKey: (k) => set({ accessKey: k.trim() }),
+        programOverrides: {},
+        exerciseChecks: {},
         notificationsOn: false,
         notified: {},
 
+        // Rafraîchit la fac et Google Agenda via la fonction serveur /api/agenda.
         refreshIcal: async () => {
-          set((s) => ({ ical: { ...s.ical, loading: true } }));
+          set((s) => ({ ical: { ...s.ical, loading: true }, google: { ...s.google, loading: true } }));
           try {
-            const r = await fetch('/api/edt');
+            // no-store : on ne veut jamais la copie du cache du navigateur (données en retard).
+            const r = await fetch('/api/agenda', {
+              cache: 'no-store',
+              headers: get().accessKey ? { 'x-access-key': get().accessKey } : undefined,
+            });
             if (r.status === 404)
               throw new Error('Pas de synchro auto sur cette version (pas de serveur) : importe le fichier .ics.');
             const body = await r.json().catch(() => ({ error: `Réponse invalide (${r.status})` }));
-            if (!r.ok) throw new Error(body.error ?? `Erreur ${r.status}`);
-            set({ ical: { raw: body.events as EdtEvent[], fetchedAt: body.fetchedAt, origin: 'url' } });
+            if (!r.ok || !body.fac) throw new Error(body.error ?? `Erreur ${r.status}`);
+            const at = body.fetchedAt as string;
+            set((s) => ({
+              // Fac : si rien n'est configuré côté serveur, on garde un éventuel fichier importé.
+              ical: body.fac.configured
+                ? body.fac.error
+                  ? { ...s.ical, loading: false, error: body.fac.error }
+                  : { raw: body.fac.events, fetchedAt: at, origin: 'url' }
+                : { ...s.ical, loading: false, error: s.ical.origin === 'file' ? undefined : 'FAC_ICS_URL non configurée.' },
+              google: body.google.configured
+                ? body.google.error
+                  ? { ...s.google, configured: true, loading: false, error: body.google.error }
+                  : { raw: body.google.events, fetchedAt: at, configured: true }
+                : { raw: [], configured: false, loading: false },
+            }));
           } catch (err) {
-            // On garde les derniers cours connus (affichage hors ligne).
-            set((s) => ({ ical: { ...s.ical, loading: false, error: (err as Error).message } }));
+            // On garde les dernières données connues (affichage hors ligne).
+            const msg = (err as Error).message;
+            set((s) => ({
+              ical: { ...s.ical, loading: false, error: msg },
+              google: { ...s.google, loading: false, error: msg },
+            }));
           }
         },
 
         importIcsFile: async (text) => {
           // Chargé à la demande : ical.js n'alourdit pas le démarrage de l'app.
-          const { parseIcs } = await import('../../shared/ics.js');
+          const { parseIcs } = await import('../../api/agenda');
           const raw = parseIcs(text);
           if (!raw.length) throw new Error('Aucun cours trouvé dans ce fichier.');
           set({ ical: { raw, fetchedAt: new Date().toISOString(), origin: 'file' } });
           return raw.length;
         },
+
+        addTask: (t) => {
+          const id = `t-${uid()}`;
+          set((s) => ({ tasks: [...s.tasks, { ...t, id, done: false, createdAt: new Date().toISOString() }] }));
+          return id;
+        },
+        updateTask: (id, patch) => set((s) => ({ tasks: s.tasks.map((t) => (t.id === id ? { ...t, ...patch } : t)) })),
+        toggleTask: (id) =>
+          set((s) => ({
+            tasks: s.tasks.map((t) =>
+              t.id === id ? { ...t, done: !t.done, doneAt: t.done ? undefined : new Date().toISOString() } : t,
+            ),
+          })),
+        setProgram: (id, prog) =>
+          set((s) => {
+            const next = { ...s.programOverrides };
+            if (prog) next[id] = prog;
+            else delete next[id];
+            return { programOverrides: next };
+          }),
+        toggleExercise: (sessionId, exId) =>
+          set((s) => {
+            const cur = s.exerciseChecks[sessionId] ?? [];
+            const next = cur.includes(exId) ? cur.filter((x) => x !== exId) : [...cur, exId];
+            return { exerciseChecks: { ...s.exerciseChecks, [sessionId]: next } };
+          }),
+        setRitual: (kind, day) => set(kind === 'morning' ? { lastMorning: day } : { lastClosed: day }),
+        deleteTask: (id) => set((s) => ({ tasks: s.tasks.filter((t) => t.id !== id) })),
+        placeTask: (id, date, start) =>
+          set((s) => ({ tasks: s.tasks.map((t) => (t.id === id ? { ...t, date, start } : t)) })),
 
         toggleSubtask: (e, subId) =>
           updateSubtasks(e, (l) => l.map((t) => (t.id === subId ? { ...t, done: !t.done } : t))),
@@ -178,6 +280,9 @@ export const useStore = create<State>()(
             localEvents: s.localEvents,
             overrides: s.overrides,
             travelOverrides: s.travelOverrides,
+            tasks: s.tasks,
+            programOverrides: s.programOverrides,
+            exerciseChecks: s.exerciseChecks,
           };
         },
 
@@ -189,6 +294,9 @@ export const useStore = create<State>()(
               localEvents: j.localEvents ?? [],
               overrides: j.overrides ?? {},
               travelOverrides: j.travelOverrides ?? {},
+              tasks: j.tasks ?? [],
+              programOverrides: j.programOverrides ?? {},
+              exerciseChecks: j.exerciseChecks ?? {},
             });
             return 'Sauvegarde complète restaurée.';
           }
@@ -199,7 +307,7 @@ export const useStore = create<State>()(
           throw new Error("Fichier non reconnu : ni export de l'app, ni planning.json.");
         },
 
-        resetLocal: () => set({ base: FILE, localEvents: [], overrides: {}, travelOverrides: {} }),
+        resetLocal: () => set({ base: FILE, localEvents: [], overrides: {}, travelOverrides: {}, tasks: [], programOverrides: {}, exerciseChecks: {} }),
       };
     },
     {
@@ -210,7 +318,14 @@ export const useStore = create<State>()(
         localEvents: s.localEvents,
         overrides: s.overrides,
         travelOverrides: s.travelOverrides,
+        tasks: s.tasks,
+        programOverrides: s.programOverrides,
+        exerciseChecks: s.exerciseChecks,
+        accessKey: s.accessKey,
+        lastMorning: s.lastMorning,
+        lastClosed: s.lastClosed,
         ical: { raw: s.ical.raw, fetchedAt: s.ical.fetchedAt, origin: s.ical.origin },
+        google: { raw: s.google.raw, fetchedAt: s.google.fetchedAt, configured: s.google.configured },
         notificationsOn: s.notificationsOn,
         notified: s.notified,
       }),
@@ -219,7 +334,13 @@ export const useStore = create<State>()(
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<State>;
         const base = p.base && p.base.version >= FILE.version ? p.base : FILE;
-        return { ...current, ...p, base, ical: { ...current.ical, ...p.ical, raw: p.ical?.raw ?? [] } };
+        return {
+          ...current,
+          ...p,
+          base,
+          ical: { ...current.ical, ...p.ical, raw: p.ical?.raw ?? [] },
+          google: { ...current.google, ...p.google, raw: p.google?.raw ?? [] },
+        };
       },
     },
   ),
