@@ -87,7 +87,8 @@ export function Timeline({
         {/* Colonnes des jours */}
         <div className="absolute bottom-0 right-0 flex" style={{ left: gutter, top: 12, height }}>
           {days.map((d, i) => {
-            const evs = eventsByDay[i] ?? [];
+            // Les « journées entières » s'affichent au-dessus de la timeline, pas dedans.
+            const evs = (eventsByDay[i] ?? []).filter((e) => !e.allDay);
             const cols = layoutColumns(evs);
             return (
               <div

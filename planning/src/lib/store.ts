@@ -2,10 +2,11 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import fileData from '../../data/planning.json';
 import type { CategoryId, Override, PlanEvent, PlanningData, SubTask, Task } from '../types';
-import type { EdtEvent } from '../../shared/ics.js';
+import type { EdtEvent } from '../../api/agenda';
 
 const FILE = fileData as PlanningData;
 
+/** Cache local d'une source de calendrier (affichage hors ligne). */
 interface IcalState {
   raw: EdtEvent[];
   fetchedAt?: string;
@@ -29,7 +30,10 @@ interface State {
   localEvents: PlanEvent[];
   overrides: Record<string, Override>;
   travelOverrides: Record<string, { minutesTo: number; minutesBack: number }>;
+  /** Emploi du temps de la fac (FAC_ICS_URL ou fichier importé). */
   ical: IcalState;
+  /** Google Agenda (GOOGLE_ICS_URL), lecture seule. */
+  google: IcalState & { configured?: boolean };
   tasks: Task[];
   /** Jour ("yyyy-MM-dd") du dernier rituel du matin fait et de la dernière clôture. */
   lastMorning?: string;
@@ -73,8 +77,24 @@ function cleanTitle(title: string, base: PlanningData): string {
   return t.trim() || title;
 }
 
+/** Événements Google Agenda → blocs de couleur « agenda », non modifiables. */
+export function googleToPlanEvents(list: EdtEvent[]): PlanEvent[] {
+  return list.map((e) => ({
+    id: `google:${e.uid}`,
+    title: e.title,
+    start: e.start,
+    end: e.end,
+    location: e.location,
+    details: e.details,
+    allDay: e.allDay,
+    category: 'agenda',
+    source: 'google',
+  }));
+}
+
 export function toPlanEvents(list: EdtEvent[], base: PlanningData): PlanEvent[] {
   return list.map((e) => ({
+    allDay: e.allDay,
     id: `ical:${e.uid}`,
     title: cleanTitle(e.title, base),
     start: e.start,
@@ -108,28 +128,48 @@ export const useStore = create<State>()(
         overrides: {},
         travelOverrides: {},
         ical: { raw: [] },
+        google: { raw: [] },
         tasks: [],
         notificationsOn: false,
         notified: {},
 
+        // Rafraîchit la fac et Google Agenda via la fonction serveur /api/agenda.
         refreshIcal: async () => {
-          set((s) => ({ ical: { ...s.ical, loading: true } }));
+          set((s) => ({ ical: { ...s.ical, loading: true }, google: { ...s.google, loading: true } }));
           try {
-            const r = await fetch('/api/edt');
+            // no-store : on ne veut jamais la copie du cache du navigateur (données en retard).
+            const r = await fetch('/api/agenda', { cache: 'no-store' });
             if (r.status === 404)
               throw new Error('Pas de synchro auto sur cette version (pas de serveur) : importe le fichier .ics.');
             const body = await r.json().catch(() => ({ error: `Réponse invalide (${r.status})` }));
-            if (!r.ok) throw new Error(body.error ?? `Erreur ${r.status}`);
-            set({ ical: { raw: body.events as EdtEvent[], fetchedAt: body.fetchedAt, origin: 'url' } });
+            if (!r.ok || !body.fac) throw new Error(body.error ?? `Erreur ${r.status}`);
+            const at = body.fetchedAt as string;
+            set((s) => ({
+              // Fac : si rien n'est configuré côté serveur, on garde un éventuel fichier importé.
+              ical: body.fac.configured
+                ? body.fac.error
+                  ? { ...s.ical, loading: false, error: body.fac.error }
+                  : { raw: body.fac.events, fetchedAt: at, origin: 'url' }
+                : { ...s.ical, loading: false, error: s.ical.origin === 'file' ? undefined : 'FAC_ICS_URL non configurée.' },
+              google: body.google.configured
+                ? body.google.error
+                  ? { ...s.google, configured: true, loading: false, error: body.google.error }
+                  : { raw: body.google.events, fetchedAt: at, configured: true }
+                : { raw: [], configured: false, loading: false },
+            }));
           } catch (err) {
-            // On garde les derniers cours connus (affichage hors ligne).
-            set((s) => ({ ical: { ...s.ical, loading: false, error: (err as Error).message } }));
+            // On garde les dernières données connues (affichage hors ligne).
+            const msg = (err as Error).message;
+            set((s) => ({
+              ical: { ...s.ical, loading: false, error: msg },
+              google: { ...s.google, loading: false, error: msg },
+            }));
           }
         },
 
         importIcsFile: async (text) => {
           // Chargé à la demande : ical.js n'alourdit pas le démarrage de l'app.
-          const { parseIcs } = await import('../../shared/ics.js');
+          const { parseIcs } = await import('../../api/agenda');
           const raw = parseIcs(text);
           if (!raw.length) throw new Error('Aucun cours trouvé dans ce fichier.');
           set({ ical: { raw, fetchedAt: new Date().toISOString(), origin: 'file' } });
@@ -246,6 +286,7 @@ export const useStore = create<State>()(
         lastMorning: s.lastMorning,
         lastClosed: s.lastClosed,
         ical: { raw: s.ical.raw, fetchedAt: s.ical.fetchedAt, origin: s.ical.origin },
+        google: { raw: s.google.raw, fetchedAt: s.google.fetchedAt, configured: s.google.configured },
         notificationsOn: s.notificationsOn,
         notified: s.notified,
       }),
@@ -254,7 +295,13 @@ export const useStore = create<State>()(
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<State>;
         const base = p.base && p.base.version >= FILE.version ? p.base : FILE;
-        return { ...current, ...p, base, ical: { ...current.ical, ...p.ical, raw: p.ical?.raw ?? [] } };
+        return {
+          ...current,
+          ...p,
+          base,
+          ical: { ...current.ical, ...p.ical, raw: p.ical?.raw ?? [] },
+          google: { ...current.google, ...p.google, raw: p.google?.raw ?? [] },
+        };
       },
     },
   ),

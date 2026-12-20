@@ -51,6 +51,20 @@ export function Settings({ onClose }: { onClose: () => void }) {
 
   return (
     <Sheet onClose={onClose} title={<span className="text-[20px] font-bold">Réglages</span>}>
+      <Section title="Google Agenda">
+        <div className="px-4 py-3 text-[14px]">
+          {s.google.configured === false ? (
+            <p className="text-muted">Non configuré : ajoute la variable GOOGLE_ICS_URL sur Vercel.</p>
+          ) : (
+            <p className="text-white/80">{s.google.raw.length} événements en mémoire (lecture seule).</p>
+          )}
+          {s.google.error && <p className="mt-1 text-[#ff6961]">{s.google.error}</p>}
+          <p className="mt-1 text-muted">
+            Dernière mise à jour : {s.google.fetchedAt ? new Date(s.google.fetchedAt).toLocaleString('fr-FR') : 'jamais'}
+          </p>
+        </div>
+      </Section>
+
       <Section title="Emploi du temps de la fac">
         <div className="px-4 py-3 text-[14px]">
           <p className="text-white/80">

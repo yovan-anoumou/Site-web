@@ -7,6 +7,7 @@ import { Btn, Sheet } from './Sheet';
 
 const SOURCE_LABEL: Record<string, string> = {
   ical: 'Emploi du temps de la fac',
+  google: 'Google Agenda · modifiable seulement dans Google',
   recurring: 'Récurrent (planning.json)',
   base: 'planning.json',
   local: 'Ajouté dans l’app',
@@ -32,8 +33,15 @@ export function EventSheet({ e, onClose, onEdit }: { e: PlanEvent; onClose: () =
       </div>
       <h2 className="mt-3 text-[24px] font-bold leading-tight tracking-tight">{e.title}</h2>
       <div className="mt-1.5 text-[15px] text-white/75 first-letter:uppercase">
-        {fmt(parse(e.start), 'EEEE d MMMM')} · <span className="tabular-nums">{hm(e.start)} – {hm(e.end)}</span>
-        <span className="text-muted"> ({dur >= 60 ? `${Math.floor(dur / 60)} h${dur % 60 ? String(dur % 60).padStart(2, '0') : ''}` : `${dur} min`})</span>
+        {fmt(parse(e.start), 'EEEE d MMMM')}
+        {e.allDay ? (
+          <span className="text-muted"> · journée entière</span>
+        ) : (
+          <>
+            {' '}· <span className="tabular-nums">{hm(e.start)} – {hm(e.end)}</span>
+            <span className="text-muted"> ({dur >= 60 ? `${Math.floor(dur / 60)} h${dur % 60 ? String(dur % 60).padStart(2, '0') : ''}` : `${dur} min`})</span>
+          </>
+        )}
       </div>
       {e.location && <div className="mt-1 text-[15px] text-white/75">📍 {e.location}</div>}
 
@@ -77,7 +85,7 @@ export function EventSheet({ e, onClose, onEdit }: { e: PlanEvent; onClose: () =
         </div>
       )}
 
-      {e.source !== 'auto' && (
+      {e.source !== 'auto' && e.source !== 'google' && (
         <div className="mt-5">
           <h3 className="label mb-2">
             Sous-tâches {subs.length > 0 && `· ${subs.filter((t) => t.done).length}/${subs.length}`}
@@ -119,6 +127,7 @@ export function EventSheet({ e, onClose, onEdit }: { e: PlanEvent; onClose: () =
         </div>
       )}
 
+      {e.source !== 'google' && (
       <div className="mt-6 grid grid-cols-2 gap-3">
         {e.source !== 'auto' ? <Btn onClick={onEdit}>Modifier</Btn> : <span />}
         <Btn
@@ -131,6 +140,7 @@ export function EventSheet({ e, onClose, onEdit }: { e: PlanEvent; onClose: () =
           {e.source === 'local' ? 'Supprimer' : 'Masquer'}
         </Btn>
       </div>
+      )}
     </Sheet>
   );
 }

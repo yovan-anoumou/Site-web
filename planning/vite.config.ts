@@ -3,13 +3,14 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
-// En dev, sert /api/edt avec la même fonction que sur Vercel (ICAL_URL lue dans l'environnement).
+// En dev, sert /api/agenda avec la même fonction que sur Vercel
+// (FAC_ICS_URL et GOOGLE_ICS_URL lues dans l'environnement).
 function devApi(): Plugin {
   return {
     name: 'dev-api',
     configureServer(server) {
-      server.middlewares.use('/api/edt', async (req, res) => {
-        const mod = await server.ssrLoadModule('/api/edt.ts');
+      server.middlewares.use('/api/agenda', async (req, res) => {
+        const mod = await server.ssrLoadModule('/api/agenda.ts');
         await mod.default(req, res);
       });
     },

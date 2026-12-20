@@ -14,12 +14,12 @@ import { dayKey, fmt, minutesOfDay } from './lib/dates';
 import { eventsForDay } from './lib/expand';
 import { checkReminders } from './lib/notify';
 import { sportStreak } from './lib/stats';
-import { toPlanEvents, useStore } from './lib/store';
+import { googleToPlanEvents, toPlanEvents, useStore } from './lib/store';
 import { useCategories } from './lib/useCategories';
 import type { PlanEvent, Task } from './types';
 
 type View = 'day' | 'week';
-const STALE_MS = 5 * 60 * 1000;
+const REFRESH_MS = 5 * 60 * 1000;
 
 export default function App() {
   const s = useStore();
@@ -39,26 +39,39 @@ export default function App() {
   const headerRef = useRef<HTMLElement>(null);
   const touch = useRef<{ x: number; y: number } | null>(null);
 
-  // Rafraîchissement de l'emploi du temps : à l'ouverture et au retour sur l'app.
+  // Rafraîchissement fac + Google : à l'ouverture, au retour sur l'app (au plus 1 fois / 30 s)
+  // et toutes les 5 minutes tant que l'app est affichée.
   useEffect(() => {
-    s.refreshIcal();
-    const onVis = () => {
+    let last = 0;
+    const refresh = () => {
       const st = useStore.getState();
-      const age = st.ical.fetchedAt ? Date.now() - new Date(st.ical.fetchedAt).getTime() : Infinity;
-      if (document.visibilityState === 'visible' && age > STALE_MS && !st.ical.loading) st.refreshIcal();
-      // Nouveau jour depuis la dernière ouverture : on repropose le rituel du matin.
-      if (document.visibilityState === 'visible' && st.lastMorning !== dayKey(new Date())) setRitual('morning');
+      if (st.ical.loading || st.google.loading || Date.now() - last < 30_000) return;
+      last = Date.now();
+      st.refreshIcal();
     };
+    refresh();
+    const onVis = () => {
+      if (document.visibilityState !== 'visible') return;
+      refresh();
+      // Nouveau jour depuis la dernière ouverture : on repropose le rituel du matin.
+      if (useStore.getState().lastMorning !== dayKey(new Date())) setRitual('morning');
+    };
+    const timer = setInterval(() => document.visibilityState === 'visible' && refresh(), REFRESH_MS);
     document.addEventListener('visibilitychange', onVis);
-    return () => document.removeEventListener('visibilitychange', onVis);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVis);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const icalEvents = useMemo(() => toPlanEvents(s.ical.raw, s.base), [s.ical.raw, s.base]);
+  const googleEvents = useMemo(() => googleToPlanEvents(s.google.raw), [s.google.raw]);
   const input = {
     base: s.base,
     localEvents: s.localEvents,
     icalEvents,
+    googleEvents,
     tasks: s.tasks,
     overrides: s.overrides,
     travelOverrides: s.travelOverrides,
@@ -68,7 +81,7 @@ export default function App() {
   const weekEvents = useMemo(
     () => weekDays.map((d) => eventsForDay(d, input)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [weekDays, s.base, s.localEvents, icalEvents, s.tasks, s.overrides, s.travelOverrides],
+    [weekDays, s.base, s.localEvents, icalEvents, googleEvents, s.tasks, s.overrides, s.travelOverrides],
   );
   const dayIndex = weekDays.findIndex((d) => isSameDay(d, selected));
   const dayEvents = weekEvents[dayIndex] ?? [];
@@ -209,7 +222,7 @@ export default function App() {
               </button>
             </div>
           </div>
-            <SyncStatus loading={ical.loading} error={ical.error} fetchedAt={ical.fetchedAt} origin={ical.origin} date={selected} />
+            <SyncStatus loading={ical.loading} error={ical.error ?? s.google.error} fetchedAt={ical.fetchedAt ?? s.google.fetchedAt} origin={ical.origin} date={selected} />
         </div>
 
         <div className="mx-5 mt-4 flex items-center gap-2">

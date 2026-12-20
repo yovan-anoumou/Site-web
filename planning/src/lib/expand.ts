@@ -6,6 +6,8 @@ export interface ExpandInput {
   base: PlanningData;
   localEvents: PlanEvent[];
   icalEvents: PlanEvent[];
+  /** Google Agenda (lecture seule). */
+  googleEvents?: PlanEvent[];
   tasks: Task[];
   overrides: Record<string, Override>;
   travelOverrides: Record<string, { minutesTo: number; minutesBack: number }>;
@@ -18,7 +20,7 @@ function applyOverride(e: PlanEvent, ov?: Override): PlanEvent | null {
 }
 
 function matches(rule: TravelRule, e: PlanEvent): boolean {
-  if (e.category === 'trajet') return false;
+  if (e.category === 'trajet' || e.allDay) return false;
   const m = rule.match;
   if (e.source === 'task' || e.source === 'google') return false;
   if (m.ical && e.source === 'ical') return true;
@@ -91,7 +93,11 @@ export function eventsForDay(date: Date, input: ExpandInput): PlanEvent[] {
   }
   for (const e of input.base.events) if (e.start.startsWith(day)) raw.push({ ...e, source: 'base' });
   for (const e of input.localEvents) if (e.start.startsWith(day)) raw.push({ ...e, source: 'local' });
-  for (const e of input.icalEvents) if (e.start.startsWith(day)) raw.push(e);
+  // Événements importés : une journée entière peut couvrir plusieurs jours (fin exclue).
+  const onDay = (e: PlanEvent) =>
+    e.allDay ? e.start.slice(0, 10) <= day && (day < e.end.slice(0, 10) || e.start.slice(0, 10) === day) : e.start.startsWith(day);
+  for (const e of input.icalEvents) if (onDay(e)) raw.push(e);
+  for (const e of input.googleEvents ?? []) if (onDay(e)) raw.push(e);
 
   // Tâches placées sur un créneau : elles deviennent des blocs (non concernés par les trajets).
   for (const t of input.tasks) {
