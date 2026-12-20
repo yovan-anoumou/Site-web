@@ -1,4 +1,4 @@
-import type { Override, PlanEvent, PlanningData, TravelRule } from '../types';
+import type { Override, PlanEvent, PlanningData, Task, TravelRule } from '../types';
 import { getISOWeek } from 'date-fns';
 import { dayKey, isoDay, shift } from './dates';
 
@@ -6,6 +6,7 @@ export interface ExpandInput {
   base: PlanningData;
   localEvents: PlanEvent[];
   icalEvents: PlanEvent[];
+  tasks: Task[];
   overrides: Record<string, Override>;
   travelOverrides: Record<string, { minutesTo: number; minutesBack: number }>;
 }
@@ -19,6 +20,7 @@ function applyOverride(e: PlanEvent, ov?: Override): PlanEvent | null {
 function matches(rule: TravelRule, e: PlanEvent): boolean {
   if (e.category === 'trajet') return false;
   const m = rule.match;
+  if (e.source === 'task' || e.source === 'google') return false;
   if (m.ical && e.source === 'ical') return true;
   if (m.categories?.includes(e.category)) return true;
   if (m.keywords?.length) {
@@ -90,6 +92,23 @@ export function eventsForDay(date: Date, input: ExpandInput): PlanEvent[] {
   for (const e of input.base.events) if (e.start.startsWith(day)) raw.push({ ...e, source: 'base' });
   for (const e of input.localEvents) if (e.start.startsWith(day)) raw.push({ ...e, source: 'local' });
   for (const e of input.icalEvents) if (e.start.startsWith(day)) raw.push(e);
+
+  // Tâches placées sur un créneau : elles deviennent des blocs (non concernés par les trajets).
+  for (const t of input.tasks) {
+    if (t.date !== day || !t.start) continue;
+    const start = `${day}T${t.start}`;
+    raw.push({
+      id: `task:${t.id}`,
+      taskId: t.id,
+      title: t.title,
+      start,
+      end: shift(start, t.duration),
+      category: t.category,
+      details: t.notes,
+      done: t.done,
+      source: 'task',
+    });
+  }
 
   const visible = raw
     .map((e) => applyOverride(e, input.overrides[e.id]))

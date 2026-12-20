@@ -1,6 +1,6 @@
 import { isToday } from 'date-fns';
 import type { ReactNode } from 'react';
-import type { PlanEvent } from '../types';
+import type { PlanEvent, Task } from '../types';
 import { hm, parse } from '../lib/dates';
 import { dayProgress, dayStats } from '../lib/stats';
 import { IconCheck, IconClock, IconDumbbell, IconPlus, IconTimer, IconTrend } from './Icons';
@@ -60,21 +60,23 @@ const fmtDur = (min: number) => (min ? `${Math.floor(min / 60)}h${min % 60 ? Str
 export function Dashboard({
   day,
   events,
+  tasks,
   onOpen,
   onAdd,
 }: {
   day: Date;
   events: PlanEvent[];
+  tasks: Task[];
   onOpen: (e: PlanEvent) => void;
   onAdd: () => void;
 }) {
   const now = new Date();
   const today = isToday(day);
-  const { pct } = dayProgress(events, now);
+  const { pct } = dayProgress(events, tasks, now);
   const st = dayStats(events);
   const sportLabel = st.sport ? st.sport.title.replace(/^Séance\s*/i, '') : 'Repos';
 
-  const real = events.filter((e) => e.category !== 'trajet');
+  const real = events.filter((e) => e.category !== 'trajet' && !e.allDay && !e.done);
   const current = today ? real.find((e) => parse(e.start) <= now && parse(e.end) > now) : undefined;
   const next = today ? real.find((e) => parse(e.start) > now) : real[0];
   const focus = current ?? next;
@@ -91,7 +93,7 @@ export function Dashboard({
       <Ring pct={pct} />
 
       <div className="mt-6 grid grid-cols-4 gap-2.5">
-        <Tile icon={<IconCheck />} color="#32d583" value={`${st.subsDone}/${st.subsTotal}`} label="Tâches" />
+        <Tile icon={<IconCheck />} color="#32d583" value={`${tasks.filter((t) => t.done).length}/${tasks.length}`} label="Tâches" />
         <Tile icon={<IconClock />} color="#5e9eff" value={fmtDur(st.coursMin)} label="Cours" />
         <Tile icon={<IconDumbbell />} color="#a78bfa" value={sportLabel} label="Sport" />
         <Tile icon={<IconTrend />} color="#ffb040" value={st.depart ? hm(st.depart.start) : '—'} label="Départ" />

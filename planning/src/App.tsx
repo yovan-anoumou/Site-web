@@ -2,17 +2,20 @@ import { addDays, addWeeks, isSameDay, isToday, startOfWeek } from 'date-fns';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Dashboard } from './components/Dashboard';
 import { EventForm } from './components/EventForm';
-import { IconCheck, IconFlame, IconGear, IconPlus } from './components/Icons';
+import { IconCheck, IconChevron, IconFlame, IconGear, IconPlus } from './components/Icons';
+import { TaskSheet } from './components/TaskSheet';
+import { UnscheduledList } from './components/UnscheduledList';
+import { DragGhost, useTaskDrag } from './lib/useTaskDrag';
 import { EventSheet } from './components/EventSheet';
 import { Settings } from './components/Settings';
 import { Timeline } from './components/Timeline';
-import { fmt, minutesOfDay } from './lib/dates';
+import { dayKey, fmt, minutesOfDay } from './lib/dates';
 import { eventsForDay } from './lib/expand';
 import { checkReminders } from './lib/notify';
 import { sportStreak } from './lib/stats';
 import { toPlanEvents, useStore } from './lib/store';
 import { useCategories } from './lib/useCategories';
-import type { PlanEvent } from './types';
+import type { PlanEvent, Task } from './types';
 
 type View = 'day' | 'week';
 const STALE_MS = 5 * 60 * 1000;
@@ -25,6 +28,8 @@ export default function App() {
   const [openId, setOpenId] = useState<string | null>(null);
   const [editing, setEditing] = useState<PlanEvent | 'new' | null>(null);
   const [settings, setSettings] = useState(false);
+  const [taskEditing, setTaskEditing] = useState<Task | 'new' | null>(null);
+  const columnRef = useRef<HTMLDivElement>(null);
   const mainRef = useRef<HTMLElement>(null);
   const headerRef = useRef<HTMLElement>(null);
   const touch = useRef<{ x: number; y: number } | null>(null);
@@ -43,13 +48,20 @@ export default function App() {
   }, []);
 
   const icalEvents = useMemo(() => toPlanEvents(s.ical.raw, s.base), [s.ical.raw, s.base]);
-  const input = { base: s.base, localEvents: s.localEvents, icalEvents, overrides: s.overrides, travelOverrides: s.travelOverrides };
+  const input = {
+    base: s.base,
+    localEvents: s.localEvents,
+    icalEvents,
+    tasks: s.tasks,
+    overrides: s.overrides,
+    travelOverrides: s.travelOverrides,
+  };
   const weekStart = startOfWeek(selected, { weekStartsOn: 1 });
   const weekDays = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(weekStart, i)), [weekStart.getTime()]);
   const weekEvents = useMemo(
     () => weekDays.map((d) => eventsForDay(d, input)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [weekDays, s.base, s.localEvents, icalEvents, s.overrides, s.travelOverrides],
+    [weekDays, s.base, s.localEvents, icalEvents, s.tasks, s.overrides, s.travelOverrides],
   );
   const dayIndex = weekDays.findIndex((d) => isSameDay(d, selected));
   const dayEvents = weekEvents[dayIndex] ?? [];
@@ -104,6 +116,25 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, selected.toDateString(), startHour]);
 
+  // Glisser-déposer des tâches sur la timeline du jour affiché.
+  const drag = useTaskDrag({
+    column: () => columnRef.current,
+    scroller: () => mainRef.current,
+    startHour,
+    endHour,
+    hourHeight,
+    onDrop: (taskId, m) =>
+      s.placeTask(taskId, dayKey(selected), `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`),
+  });
+  const dayKeySel = dayKey(selected);
+  const dayTasks = s.tasks.filter((t) => t.date === dayKeySel);
+  const unscheduled = dayTasks.filter((t) => !t.start);
+  const openItem = (e: PlanEvent) => {
+    const t = e.taskId ? s.tasks.find((x) => x.id === e.taskId) : undefined;
+    if (t) setTaskEditing(t);
+    else setOpenId(e.id);
+  };
+
   const move = (dir: 1 | -1) => setSelected((d) => (view === 'day' ? addDays(d, dir) : addWeeks(d, dir)));
 
   const openEvent = openId ? shown.flat().find((e) => e.id === openId) : undefined;
@@ -118,7 +149,9 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [s.base, s.overrides, s.localEvents],
   );
-  const weekDone = weekEvents.flat().reduce((n, e) => n + (e.subtasks?.filter((t) => t.done).length ?? 0), 0);
+  // Compteur : tâches cochées depuis lundi (semaine en cours).
+  const mondayIso = startOfWeek(new Date(), { weekStartsOn: 1 }).toISOString();
+  const weekDone = s.tasks.filter((t) => t.done && t.doneAt && t.doneAt >= mondayIso).length;
 
   return (
     <div className="flex h-dvh flex-col">
@@ -141,7 +174,7 @@ export default function App() {
           <div className="flex items-center justify-between gap-3">
             <div className="text-[16px] text-muted">{isToday(selected) ? greeting : fmt(selected, 'EEEE').replace(/^./, (c) => c.toUpperCase())}</div>
             <div className="flex shrink-0 items-center gap-2">
-            <div className="flex items-center gap-1.5 rounded-xl bg-accent px-2.5 py-1.5 text-[14px] font-bold shadow-[0_6px_24px_-6px_#7c5cff]" title="Sous-tâches cochées cette semaine">
+            <div className="flex items-center gap-1.5 rounded-xl bg-accent px-2.5 py-1.5 text-[14px] font-bold shadow-[0_6px_24px_-6px_#7c5cff]" title="Tâches faites cette semaine" aria-label={`${weekDone} tâches faites cette semaine`}>
               <IconCheck size={17} />
               {weekDone}
             </div>
@@ -152,9 +185,19 @@ export default function App() {
             </div>
           </div>
           </div>
-            <h1 className="mt-1 whitespace-nowrap text-[32px] font-bold leading-tight tracking-tight">
+          <div className="mt-1 flex items-center justify-between">
+            <h1 className="whitespace-nowrap text-[32px] font-bold leading-tight tracking-tight">
               {isToday(selected) ? 'Aujourd’hui' : fmt(selected, 'd MMMM')}
             </h1>
+            <div className="flex gap-2">
+              <button onClick={() => move(-1)} className="grid h-11 w-11 place-items-center rounded-2xl border border-white/5 bg-surface" aria-label={view === 'day' ? 'Jour précédent' : 'Semaine précédente'}>
+                <IconChevron dir="left" size={22} />
+              </button>
+              <button onClick={() => move(1)} className="grid h-11 w-11 place-items-center rounded-2xl border border-white/5 bg-surface" aria-label={view === 'day' ? 'Jour suivant' : 'Semaine suivante'}>
+                <IconChevron size={22} />
+              </button>
+            </div>
+          </div>
             <SyncStatus loading={ical.loading} error={ical.error} fetchedAt={ical.fetchedAt} origin={ical.origin} date={selected} />
         </div>
 
@@ -227,7 +270,19 @@ export default function App() {
         )}
       </header>
         {view === 'day' && (
-          <Dashboard day={selected} events={dayEvents} onOpen={(e) => setOpenId(e.id)} onAdd={() => setEditing('new')} />
+          <>
+            <Dashboard day={selected} events={dayEvents} tasks={dayTasks} onOpen={openItem} onAdd={() => setTaskEditing('new')} />
+            <UnscheduledList
+              tasks={unscheduled}
+              allDay={dayEvents.filter((e) => e.allDay)}
+              onToggle={s.toggleTask}
+              onOpen={(t) => setTaskEditing(t)}
+              onOpenEvent={(e) => setOpenId(e.id)}
+              onDragStart={(ev, t) =>
+                drag.start(ev, { taskId: t.id, title: t.title, color: cats[t.category]?.color ?? '#7c5cff', duration: t.duration, offsetY: 0 })
+              }
+            />
+          </>
         )}
         <div className={view === 'day' ? 'pr-3' : 'pr-1'}>
           <Timeline
@@ -237,7 +292,18 @@ export default function App() {
             endHour={endHour}
             hourHeight={hourHeight}
             compact={view === 'week'}
-            onOpen={(e) => setOpenId(e.id)}
+            onOpen={openItem}
+            columnRef={columnRef}
+            onToggleTask={s.toggleTask}
+            onDragTask={(ev, e, offsetY) =>
+              drag.start(ev, {
+                taskId: e.taskId!,
+                title: e.title,
+                color: cats[e.category]?.color ?? '#7c5cff',
+                duration: s.tasks.find((t) => t.id === e.taskId)?.duration ?? 30,
+                offsetY,
+              })
+            }
             onDayClick={(d) => {
               setSelected(d);
               setView('day');
@@ -248,7 +314,7 @@ export default function App() {
 
       {view === 'week' && (
         <button
-          onClick={() => setEditing('new')}
+          onClick={() => setTaskEditing('new')}
           className="fixed bottom-[max(env(safe-area-inset-bottom),20px)] right-5 z-30 grid h-14 w-14 place-items-center rounded-2xl bg-accent text-white shadow-[0_8px_30px_-4px_#7c5cff] active:scale-95 transition"
           aria-label="Ajouter un événement"
         >
@@ -270,6 +336,10 @@ export default function App() {
         />
       )}
       {settings && <Settings onClose={() => setSettings(false)} />}
+      {taskEditing && (
+        <TaskSheet task={taskEditing === 'new' ? undefined : taskEditing} day={selected} onClose={() => setTaskEditing(null)} />
+      )}
+      <DragGhost drag={drag.drag} target={drag.target} hourHeight={hourHeight} />
     </div>
   );
 }

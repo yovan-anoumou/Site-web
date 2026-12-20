@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import fileData from '../../data/planning.json';
-import type { CategoryId, Override, PlanEvent, PlanningData, SubTask } from '../types';
+import type { CategoryId, Override, PlanEvent, PlanningData, SubTask, Task } from '../types';
 import type { EdtEvent } from '../../shared/ics.js';
 
 const FILE = fileData as PlanningData;
@@ -21,6 +21,7 @@ export interface ExportFile {
   localEvents: PlanEvent[];
   overrides: Record<string, Override>;
   travelOverrides: Record<string, { minutesTo: number; minutesBack: number }>;
+  tasks?: Task[];
 }
 
 interface State {
@@ -29,10 +30,17 @@ interface State {
   overrides: Record<string, Override>;
   travelOverrides: Record<string, { minutesTo: number; minutesBack: number }>;
   ical: IcalState;
+  tasks: Task[];
   notificationsOn: boolean;
   notified: Record<string, number>;
 
   refreshIcal: () => Promise<void>;
+  addTask: (t: Omit<Task, 'id' | 'createdAt' | 'done'>) => string;
+  updateTask: (id: string, patch: Partial<Task>) => void;
+  toggleTask: (id: string) => void;
+  deleteTask: (id: string) => void;
+  /** Place une tâche : date (undefined = en attente) et heure (undefined = sans heure). */
+  placeTask: (id: string, date: string | undefined, start: string | undefined) => void;
   importIcsFile: (text: string) => Promise<number>;
   toggleSubtask: (e: PlanEvent, subId: string) => void;
   addSubtask: (e: PlanEvent, label: string) => void;
@@ -96,6 +104,7 @@ export const useStore = create<State>()(
         overrides: {},
         travelOverrides: {},
         ical: { raw: [] },
+        tasks: [],
         notificationsOn: false,
         notified: {},
 
@@ -122,6 +131,22 @@ export const useStore = create<State>()(
           set({ ical: { raw, fetchedAt: new Date().toISOString(), origin: 'file' } });
           return raw.length;
         },
+
+        addTask: (t) => {
+          const id = `t-${uid()}`;
+          set((s) => ({ tasks: [...s.tasks, { ...t, id, done: false, createdAt: new Date().toISOString() }] }));
+          return id;
+        },
+        updateTask: (id, patch) => set((s) => ({ tasks: s.tasks.map((t) => (t.id === id ? { ...t, ...patch } : t)) })),
+        toggleTask: (id) =>
+          set((s) => ({
+            tasks: s.tasks.map((t) =>
+              t.id === id ? { ...t, done: !t.done, doneAt: t.done ? undefined : new Date().toISOString() } : t,
+            ),
+          })),
+        deleteTask: (id) => set((s) => ({ tasks: s.tasks.filter((t) => t.id !== id) })),
+        placeTask: (id, date, start) =>
+          set((s) => ({ tasks: s.tasks.map((t) => (t.id === id ? { ...t, date, start } : t)) })),
 
         toggleSubtask: (e, subId) =>
           updateSubtasks(e, (l) => l.map((t) => (t.id === subId ? { ...t, done: !t.done } : t))),
@@ -178,6 +203,7 @@ export const useStore = create<State>()(
             localEvents: s.localEvents,
             overrides: s.overrides,
             travelOverrides: s.travelOverrides,
+            tasks: s.tasks,
           };
         },
 
@@ -189,6 +215,7 @@ export const useStore = create<State>()(
               localEvents: j.localEvents ?? [],
               overrides: j.overrides ?? {},
               travelOverrides: j.travelOverrides ?? {},
+              tasks: j.tasks ?? [],
             });
             return 'Sauvegarde complète restaurée.';
           }
@@ -199,7 +226,7 @@ export const useStore = create<State>()(
           throw new Error("Fichier non reconnu : ni export de l'app, ni planning.json.");
         },
 
-        resetLocal: () => set({ base: FILE, localEvents: [], overrides: {}, travelOverrides: {} }),
+        resetLocal: () => set({ base: FILE, localEvents: [], overrides: {}, travelOverrides: {}, tasks: [] }),
       };
     },
     {
@@ -210,6 +237,7 @@ export const useStore = create<State>()(
         localEvents: s.localEvents,
         overrides: s.overrides,
         travelOverrides: s.travelOverrides,
+        tasks: s.tasks,
         ical: { raw: s.ical.raw, fetchedAt: s.ical.fetchedAt, origin: s.ical.origin },
         notificationsOn: s.notificationsOn,
         notified: s.notified,

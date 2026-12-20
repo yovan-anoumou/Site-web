@@ -40,3 +40,6 @@ export const IconGear = ({ size, className }: P) => (
 export const IconDumbbell = ({ size, className }: P) => (
   <svg {...base(size)} className={className}><path d="M6.5 6.5v11M17.5 6.5v11M3 9.5v5M21 9.5v5M6.5 12h11" /></svg>
 );
+export const IconChevron = ({ size, className, dir = 'right' }: P & { dir?: 'left' | 'right' }) => (
+  <svg {...base(size)} className={className}>{dir === 'left' ? <path d="m15 18-6-6 6-6" /> : <path d="m9 18 6-6-6-6" />}</svg>
+);

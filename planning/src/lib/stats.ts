@@ -1,16 +1,19 @@
 import { addDays, isBefore } from 'date-fns';
-import type { PlanEvent } from '../types';
+import type { PlanEvent, Task } from '../types';
 import { durationMin, parse } from './dates';
 import { eventsForDay, type ExpandInput } from './expand';
 
 const allDone = (e: PlanEvent) => !!e.subtasks?.length && e.subtasks.every((t) => t.done);
 
-/** Progression : une sous-tâche cochée = 1 point ; un événement sans sous-tâche compte quand il est terminé. */
-export function dayProgress(events: PlanEvent[], now = new Date()) {
-  let done = 0;
-  let total = 0;
+/**
+ * Progression du jour : une tâche cochée = 1 point, une sous-tâche cochée = 1 point,
+ * un événement d'agenda sans sous-tâche compte quand il est terminé.
+ */
+export function dayProgress(events: PlanEvent[], tasks: Task[], now = new Date()) {
+  let done = tasks.filter((t) => t.done).length;
+  let total = tasks.length;
   for (const e of events) {
-    if (e.category === 'trajet') continue;
+    if (e.category === 'trajet' || e.source === 'task' || e.allDay) continue;
     if (e.subtasks?.length) {
       total += e.subtasks.length;
       done += e.subtasks.filter((t) => t.done).length;

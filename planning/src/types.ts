@@ -1,4 +1,5 @@
-export type CategoryId = 'cours' | 'sport' | 'repas' | 'devoirs' | 'trajet' | 'perso';
+// 'repas' n'est plus utilisé (conservé pour lire d'anciennes sauvegardes) ; 'agenda' = Google Agenda.
+export type CategoryId = 'cours' | 'sport' | 'repas' | 'devoirs' | 'trajet' | 'perso' | 'agenda';
 
 export interface Category {
   id: CategoryId;
@@ -20,7 +21,8 @@ export interface Exercise {
   note?: string;
 }
 
-export type EventSource = 'base' | 'local' | 'recurring' | 'ical' | 'auto';
+// ical = fac, google = Google Agenda (lecture seule), task = tâche placée sur un créneau.
+export type EventSource = 'base' | 'local' | 'recurring' | 'ical' | 'google' | 'auto' | 'task';
 
 /** Événement concret, daté (instance affichée). */
 export interface PlanEvent {
@@ -35,6 +37,29 @@ export interface PlanEvent {
   exercises?: Exercise[];
   why?: string;
   source?: EventSource;
+  /** Pour les blocs issus d'une tâche. */
+  taskId?: string;
+  done?: boolean;
+  allDay?: boolean;
+}
+
+/**
+ * Tâche personnelle (modifiable). Trois états de placement :
+ * - date absente : « en attente » (proposée au rituel du matin) ;
+ * - date sans heure : liste « Sans heure » au-dessus de la timeline ;
+ * - date + heure : bloc dans la timeline.
+ */
+export interface Task {
+  id: string;
+  title: string;
+  category: CategoryId;
+  duration: number; // minutes
+  notes?: string;
+  done: boolean;
+  doneAt?: string; // ISO, pour le compteur de la semaine
+  date?: string; // "yyyy-MM-dd"
+  start?: string; // "HH:mm"
+  createdAt: string;
 }
 
 /** Modèle récurrent (sport, repas…) : 1 = lundi … 7 = dimanche. */

@@ -1,10 +1,10 @@
 {
-  "version": 2,
-  "updatedAt": "2026-12-15",
+  "version": 3,
+  "updatedAt": "2026-12-20",
   "settings": {
     "reminderMinutes": 15,
-    "dayStartHour": 7,
-    "dayEndHour": 22
+    "dayStartHour": 6,
+    "dayEndHour": 23
   },
   "categories": [
     {
@@ -13,14 +13,14 @@
       "color": "#5E9EFF"
     },
     {
+      "id": "agenda",
+      "label": "Google Agenda",
+      "color": "#2DD4BF"
+    },
+    {
       "id": "sport",
       "label": "Sport",
       "color": "#32D583"
-    },
-    {
-      "id": "repas",
-      "label": "Repas",
-      "color": "#FFB040"
     },
     {
       "id": "devoirs",
@@ -326,67 +326,6 @@
         "Supersérie 2 (3 tours)",
         "Finisher (2 tours)"
       ]
-    },
-    {
-      "id": "repas-ptidej",
-      "title": "Petit-déjeuner",
-      "category": "repas",
-      "days": [
-        1,
-        2,
-        3,
-        4,
-        5
-      ],
-      "start": "06:45",
-      "end": "07:05",
-      "why": "Avant les 45 min de route : glucides lents + protéines (flocons d'avoine, œufs ou fromage blanc) pour tenir la matinée de cours sans coup de barre."
-    },
-    {
-      "id": "repas-ptidej-we",
-      "title": "Petit-déjeuner",
-      "category": "repas",
-      "days": [
-        6,
-        7
-      ],
-      "start": "09:00",
-      "end": "09:30",
-      "why": "Le week-end, pas de route ni de cours : un petit-déjeuner plus tardif et plus calme, qui tient jusqu'au déjeuner."
-    },
-    {
-      "id": "repas-dej",
-      "title": "Déjeuner",
-      "category": "repas",
-      "days": [
-        1,
-        2,
-        3,
-        4,
-        5,
-        6,
-        7
-      ],
-      "start": "12:15",
-      "end": "12:55",
-      "why": "Repas principal de la journée : féculents + protéines + légumes. Il recharge pour l'après-midi de cours et prépare la séance du soir."
-    },
-    {
-      "id": "repas-diner",
-      "title": "Dîner",
-      "category": "repas",
-      "days": [
-        1,
-        2,
-        3,
-        4,
-        5,
-        6,
-        7
-      ],
-      "start": "20:00",
-      "end": "20:40",
-      "why": "Assez tôt pour ne pas gêner le sommeil. Les lundis, mercredis et vendredis, il arrive 40 min après la séance : mets-y des protéines (viande, poisson, œufs, légumineuses) pour la récupération."
     }
   ],
   "events": []
