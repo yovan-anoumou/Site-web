@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import fileData from '../../data/planning.json';
-import type { CategoryId, Override, PlanEvent, PlanningData, SubTask, Task } from '../types';
+import type { CategoryId, Override, PlanEvent, PlanningData, SportProgram, SubTask, Task } from '../types';
 import type { EdtEvent } from '../../api/agenda';
 
 const FILE = fileData as PlanningData;
@@ -23,6 +23,8 @@ export interface ExportFile {
   overrides: Record<string, Override>;
   travelOverrides: Record<string, { minutesTo: number; minutesBack: number }>;
   tasks?: Task[];
+  programOverrides?: Record<string, SportProgram>;
+  exerciseChecks?: Record<string, string[]>;
 }
 
 interface State {
@@ -35,6 +37,10 @@ interface State {
   /** Google Agenda (GOOGLE_ICS_URL), lecture seule. */
   google: IcalState & { configured?: boolean };
   tasks: Task[];
+  /** Programmes de sport modifiés dans l'app (remplacent ceux de planning.json). */
+  programOverrides: Record<string, SportProgram>;
+  /** Exercices cochés : id de la séance du jour ("seance-a@2026-12-14") → ids d'exercices. */
+  exerciseChecks: Record<string, string[]>;
   /** Jour ("yyyy-MM-dd") du dernier rituel du matin fait et de la dernière clôture. */
   lastMorning?: string;
   lastClosed?: string;
@@ -47,6 +53,9 @@ interface State {
   toggleTask: (id: string) => void;
   deleteTask: (id: string) => void;
   setRitual: (kind: 'morning' | 'evening', day: string) => void;
+  /** Enregistre un programme (undefined = revenir à celui de planning.json). */
+  setProgram: (id: string, p: SportProgram | undefined) => void;
+  toggleExercise: (sessionId: string, exerciseId: string) => void;
   /** Place une tâche : date (undefined = en attente) et heure (undefined = sans heure). */
   placeTask: (id: string, date: string | undefined, start: string | undefined) => void;
   importIcsFile: (text: string) => Promise<number>;
@@ -130,6 +139,8 @@ export const useStore = create<State>()(
         ical: { raw: [] },
         google: { raw: [] },
         tasks: [],
+        programOverrides: {},
+        exerciseChecks: {},
         notificationsOn: false,
         notified: {},
 
@@ -188,6 +199,19 @@ export const useStore = create<State>()(
               t.id === id ? { ...t, done: !t.done, doneAt: t.done ? undefined : new Date().toISOString() } : t,
             ),
           })),
+        setProgram: (id, prog) =>
+          set((s) => {
+            const next = { ...s.programOverrides };
+            if (prog) next[id] = prog;
+            else delete next[id];
+            return { programOverrides: next };
+          }),
+        toggleExercise: (sessionId, exId) =>
+          set((s) => {
+            const cur = s.exerciseChecks[sessionId] ?? [];
+            const next = cur.includes(exId) ? cur.filter((x) => x !== exId) : [...cur, exId];
+            return { exerciseChecks: { ...s.exerciseChecks, [sessionId]: next } };
+          }),
         setRitual: (kind, day) => set(kind === 'morning' ? { lastMorning: day } : { lastClosed: day }),
         deleteTask: (id) => set((s) => ({ tasks: s.tasks.filter((t) => t.id !== id) })),
         placeTask: (id, date, start) =>
@@ -249,6 +273,8 @@ export const useStore = create<State>()(
             overrides: s.overrides,
             travelOverrides: s.travelOverrides,
             tasks: s.tasks,
+            programOverrides: s.programOverrides,
+            exerciseChecks: s.exerciseChecks,
           };
         },
 
@@ -261,6 +287,8 @@ export const useStore = create<State>()(
               overrides: j.overrides ?? {},
               travelOverrides: j.travelOverrides ?? {},
               tasks: j.tasks ?? [],
+              programOverrides: j.programOverrides ?? {},
+              exerciseChecks: j.exerciseChecks ?? {},
             });
             return 'Sauvegarde complète restaurée.';
           }
@@ -271,7 +299,7 @@ export const useStore = create<State>()(
           throw new Error("Fichier non reconnu : ni export de l'app, ni planning.json.");
         },
 
-        resetLocal: () => set({ base: FILE, localEvents: [], overrides: {}, travelOverrides: {}, tasks: [] }),
+        resetLocal: () => set({ base: FILE, localEvents: [], overrides: {}, travelOverrides: {}, tasks: [], programOverrides: {}, exerciseChecks: {} }),
       };
     },
     {
@@ -283,6 +311,8 @@ export const useStore = create<State>()(
         overrides: s.overrides,
         travelOverrides: s.travelOverrides,
         tasks: s.tasks,
+        programOverrides: s.programOverrides,
+        exerciseChecks: s.exerciseChecks,
         lastMorning: s.lastMorning,
         lastClosed: s.lastClosed,
         ical: { raw: s.ical.raw, fetchedAt: s.ical.fetchedAt, origin: s.ical.origin },

@@ -25,7 +25,7 @@ function Num({ value, onChange }: { value: number; onChange: (n: number) => void
   );
 }
 
-export function Settings({ onClose }: { onClose: () => void }) {
+export function Settings({ onClose, onEditProgram }: { onClose: () => void; onEditProgram: (id: string) => void }) {
   const s = useStore();
   const fileRef = useRef<HTMLInputElement>(null);
   const icsRef = useRef<HTMLInputElement>(null);
@@ -51,6 +51,21 @@ export function Settings({ onClose }: { onClose: () => void }) {
 
   return (
     <Sheet onClose={onClose} title={<span className="text-[20px] font-bold">Réglages</span>}>
+      <Section title="Programmes de sport">
+        {Object.entries({ ...s.base.sportPrograms, ...s.programOverrides }).map(([id, p]) => (
+          <button
+            key={id}
+            onClick={() => onEditProgram(id)}
+            className="flex min-h-14 w-full items-center justify-between border-b border-line px-4 text-left last:border-0"
+          >
+            <span className="text-[15px] font-medium">{p.title}</span>
+            <span className="text-[13px] text-muted">
+              {p.start} · {p.duration} min · {p.exercises.length} exercices ›
+            </span>
+          </button>
+        ))}
+      </Section>
+
       <Section title="Google Agenda">
         <div className="px-4 py-3 text-[14px]">
           {s.google.configured === false ? (

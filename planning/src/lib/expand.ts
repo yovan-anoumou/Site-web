@@ -1,4 +1,4 @@
-import type { Override, PlanEvent, PlanningData, Task, TravelRule } from '../types';
+import type { Override, PlanEvent, PlanningData, SportProgram, Task, TravelRule } from '../types';
 import { getISOWeek } from 'date-fns';
 import { dayKey, isoDay, shift } from './dates';
 
@@ -9,6 +9,8 @@ export interface ExpandInput {
   /** Google Agenda (lecture seule). */
   googleEvents?: PlanEvent[];
   tasks: Task[];
+  programOverrides?: Record<string, SportProgram>;
+  exerciseChecks?: Record<string, string[]>;
   overrides: Record<string, Override>;
   travelOverrides: Record<string, { minutesTo: number; minutesBack: number }>;
 }
@@ -77,15 +79,22 @@ export function eventsForDay(date: Date, input: ExpandInput): PlanEvent[] {
     if (r.from && day < r.from) continue;
     if (r.until && day > r.until) continue;
     if (r.weeks && (getISOWeek(date) % 2 === 0 ? 'paire' : 'impaire') !== r.weeks) continue;
+    const id = `${r.id}@${day}`;
+    // Séance de sport : tout vient du programme (planning.json, ou version modifiée dans l'app).
+    const prog = r.program ? (input.programOverrides?.[r.program] ?? input.base.sportPrograms?.[r.program]) : undefined;
+    if (r.program && !prog) continue;
+    const start = `${day}T${prog ? prog.start : r.start}`;
     raw.push({
-      id: `${r.id}@${day}`,
-      title: r.title,
-      start: `${day}T${r.start}`,
-      end: `${day}T${r.end}`,
+      id,
+      title: prog ? prog.title : (r.title ?? ''),
+      start,
+      end: prog ? shift(start, prog.duration) : `${day}T${r.end}`,
       category: r.category,
       location: r.location,
-      details: r.details,
-      exercises: r.exercises,
+      details: prog ? prog.notes : r.details,
+      exercises: prog ? prog.exercises : r.exercises,
+      programId: r.program,
+      exercisesDone: r.program ? (input.exerciseChecks?.[id] ?? []) : undefined,
       why: r.why,
       subtasks: r.subtasks?.map((label, i) => ({ id: String(i), label, done: false })),
       source: 'recurring',

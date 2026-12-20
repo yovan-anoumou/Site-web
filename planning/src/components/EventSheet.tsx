@@ -8,17 +8,27 @@ import { Btn, Sheet } from './Sheet';
 const SOURCE_LABEL: Record<string, string> = {
   ical: 'Emploi du temps de la fac',
   google: 'Google Agenda · modifiable seulement dans Google',
-  recurring: 'Récurrent (planning.json)',
+  recurring: 'Séance récurrente',
   base: 'planning.json',
   local: 'Ajouté dans l’app',
   auto: 'Trajet calculé automatiquement',
 };
 
-export function EventSheet({ e, onClose, onEdit }: { e: PlanEvent; onClose: () => void; onEdit: () => void }) {
+export function EventSheet({
+  e,
+  onClose,
+  onEdit,
+  onEditProgram,
+}: {
+  e: PlanEvent;
+  onClose: () => void;
+  onEdit: () => void;
+  onEditProgram?: (programId: string) => void;
+}) {
   const cats = useCategories();
   const cat = cats[e.category];
   const color = cat?.color ?? '#8e8e93';
-  const { toggleSubtask, addSubtask, removeSubtask, deleteEvent } = useStore();
+  const { toggleSubtask, addSubtask, removeSubtask, deleteEvent, toggleExercise } = useStore();
   const [draft, setDraft] = useState('');
   const subs = e.subtasks ?? [];
   const dur = durationMin(e.start, e.end);
@@ -58,34 +68,63 @@ export function EventSheet({ e, onClose, onEdit }: { e: PlanEvent; onClose: () =
 
       {e.exercises && e.exercises.length > 0 && (
         <div className="mt-5">
-          <h3 className="label mb-2">Exercices</h3>
+          <div className="mb-2 flex items-center justify-between">
+            <h3 className="label">
+              Exercices
+              {e.programId && ` · ${(e.exercisesDone ?? []).filter((id) => e.exercises!.some((x, i) => (x.id ?? String(i)) === id)).length}/${e.exercises.length}`}
+            </h3>
+            {e.programId && onEditProgram && (
+              <button onClick={() => onEditProgram(e.programId!)} className="min-h-10 px-1 text-[15px] font-medium text-[#a78bfa]">
+                Modifier le programme
+              </button>
+            )}
+          </div>
           <div className="divide-y divide-line overflow-hidden rounded-2xl bg-surface-2/60">
-            {e.exercises.map((x, i) => (
-              <div key={i} className="flex items-center gap-3 px-4 py-3">
-                <div className="min-w-0 flex-1">
-                  <div className="text-[15px] font-medium">{x.name}</div>
-                  {(x.rest || x.note) && (
-                    <div className="text-[12px] text-muted">
-                      {x.rest && `Repos ${x.rest}`}
-                      {x.rest && x.note && ' · '}
-                      {x.note}
-                    </div>
+            {e.exercises.map((x, i) => {
+              const exId = x.id ?? String(i);
+              const checked = !!e.programId && !!e.exercisesDone?.includes(exId);
+              // Pour une séance, toute la ligne est un gros bouton à cocher.
+              const Row = e.programId ? 'button' : 'div';
+              return (
+                <Row
+                  key={exId}
+                  onClick={e.programId ? () => toggleExercise(e.id, exId) : undefined}
+                  className="flex min-h-16 w-full items-center gap-3 px-4 py-3 text-left"
+                  aria-pressed={e.programId ? checked : undefined}
+                >
+                  {e.programId && (
+                    <span
+                      className="grid h-7 w-7 shrink-0 place-items-center rounded-full border-2 text-[14px] font-bold text-black"
+                      style={{ borderColor: color, background: checked ? color : 'transparent' }}
+                    >
+                      {checked ? '✓' : ''}
+                    </span>
                   )}
-                </div>
-                <div className="shrink-0 text-right tabular-nums">
-                  <span className="text-[17px] font-semibold" style={{ color }}>
-                    {x.sets}
-                  </span>
-                  <span className="text-muted"> × </span>
-                  <span className="text-[15px]">{x.reps}</span>
-                </div>
-              </div>
-            ))}
+                  <div className={`min-w-0 flex-1 ${checked ? 'opacity-50' : ''}`}>
+                    <div className={`text-[15px] font-medium ${checked ? 'line-through' : ''}`}>{x.name}</div>
+                    {(x.rest || x.note) && (
+                      <div className="text-[12px] text-muted">
+                        {x.rest && `Repos ${x.rest}`}
+                        {x.rest && x.note && ' · '}
+                        {x.note}
+                      </div>
+                    )}
+                  </div>
+                  <div className="shrink-0 text-right tabular-nums">
+                    <span className="text-[17px] font-semibold" style={{ color }}>
+                      {x.sets}
+                    </span>
+                    <span className="text-muted"> × </span>
+                    <span className="text-[15px]">{x.reps}</span>
+                  </div>
+                </Row>
+              );
+            })}
           </div>
         </div>
       )}
 
-      {e.source !== 'auto' && e.source !== 'google' && (
+      {e.source !== 'auto' && e.source !== 'google' && !e.programId && (
         <div className="mt-5">
           <h3 className="label mb-2">
             Sous-tâches {subs.length > 0 && `· ${subs.filter((t) => t.done).length}/${subs.length}`}
@@ -129,7 +168,7 @@ export function EventSheet({ e, onClose, onEdit }: { e: PlanEvent; onClose: () =
 
       {e.source !== 'google' && (
       <div className="mt-6 grid grid-cols-2 gap-3">
-        {e.source !== 'auto' ? <Btn onClick={onEdit}>Modifier</Btn> : <span />}
+        {e.source !== 'auto' && !e.programId ? <Btn onClick={onEdit}>Modifier</Btn> : <span />}
         <Btn
           tone="danger"
           onClick={() => {
@@ -137,7 +176,7 @@ export function EventSheet({ e, onClose, onEdit }: { e: PlanEvent; onClose: () =
             onClose();
           }}
         >
-          {e.source === 'local' ? 'Supprimer' : 'Masquer'}
+          {e.source === 'local' ? 'Supprimer' : e.programId ? 'Pas de séance ce jour' : 'Masquer'}
         </Btn>
       </div>
       )}

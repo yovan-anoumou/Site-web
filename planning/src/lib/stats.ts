@@ -3,7 +3,18 @@ import type { PlanEvent, Task } from '../types';
 import { durationMin, parse } from './dates';
 import { eventsForDay, type ExpandInput } from './expand';
 
-const allDone = (e: PlanEvent) => !!e.subtasks?.length && e.subtasks.every((t) => t.done);
+/** Séance faite = tous les exercices du programme cochés (ou toutes les sous-tâches, sinon). */
+export const exerciseProgress = (e: PlanEvent) => {
+  const ids = (e.exercises ?? []).map((x, i) => x.id ?? String(i));
+  return { done: ids.filter((id) => e.exercisesDone?.includes(id)).length, total: ids.length };
+};
+const allDone = (e: PlanEvent) => {
+  if (e.programId) {
+    const p = exerciseProgress(e);
+    return p.total > 0 && p.done === p.total;
+  }
+  return !!e.subtasks?.length && e.subtasks.every((t) => t.done);
+};
 
 /**
  * Progression du jour : une tâche cochée = 1 point, une sous-tâche cochée = 1 point,
@@ -14,7 +25,11 @@ export function dayProgress(events: PlanEvent[], tasks: Task[], now = new Date()
   let total = tasks.length;
   for (const e of events) {
     if (e.category === 'trajet' || e.source === 'task' || e.allDay) continue;
-    if (e.subtasks?.length) {
+    if (e.programId && e.exercises?.length) {
+      const p = exerciseProgress(e);
+      total += p.total;
+      done += p.done;
+    } else if (e.subtasks?.length) {
       total += e.subtasks.length;
       done += e.subtasks.filter((t) => t.done).length;
     } else {

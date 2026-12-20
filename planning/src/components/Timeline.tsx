@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import type { PlanEvent } from '../types';
 import { fmt, hm, minutesOfDay } from '../lib/dates';
 import { layoutColumns } from '../lib/expand';
+import { exerciseProgress } from '../lib/stats';
 import { alpha, useCategories } from '../lib/useCategories';
 
 interface Props {
@@ -150,8 +151,9 @@ function EventBlock({
 }) {
   const cats = useCategories();
   const color = cats[e.category]?.color ?? '#8e8e93';
-  const subs = e.subtasks ?? [];
-  const done = subs.filter((t) => t.done).length;
+  // Pastille d'avancement : exercices cochés pour le sport, sinon sous-tâches.
+  const subs = e.programId ? (e.exercises ?? []) : (e.subtasks ?? []);
+  const done = e.programId ? exerciseProgress(e).done : (e.subtasks ?? []).filter((t) => t.done).length;
   const travel = e.category === 'trajet';
   const short = (style.height as number) < (compact ? 30 : 44);
   const isTask = e.source === 'task' && !!e.taskId;

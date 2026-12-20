@@ -4,6 +4,7 @@ import { Dashboard } from './components/Dashboard';
 import { EventForm } from './components/EventForm';
 import { IconCheck, IconChevron, IconFlame, IconGear, IconPlus } from './components/Icons';
 import { TaskSheet } from './components/TaskSheet';
+import { ProgramEditor } from './components/ProgramEditor';
 import { doneThisWeek, EveningRitual, MorningRitual } from './components/Rituals';
 import { UnscheduledList } from './components/UnscheduledList';
 import { DragGhost, useTaskDrag } from './lib/useTaskDrag';
@@ -30,6 +31,7 @@ export default function App() {
   const [editing, setEditing] = useState<PlanEvent | 'new' | null>(null);
   const [settings, setSettings] = useState(false);
   const [taskEditing, setTaskEditing] = useState<Task | 'new' | null>(null);
+  const [programEditing, setProgramEditing] = useState<string | null>(null);
   // Rituel du matin : ouvert automatiquement au premier lancement de la journée.
   const [ritual, setRitual] = useState<'morning' | 'evening' | null>(() =>
     useStore.getState().lastMorning !== dayKey(new Date()) ? 'morning' : null,
@@ -73,6 +75,8 @@ export default function App() {
     icalEvents,
     googleEvents,
     tasks: s.tasks,
+    programOverrides: s.programOverrides,
+    exerciseChecks: s.exerciseChecks,
     overrides: s.overrides,
     travelOverrides: s.travelOverrides,
   };
@@ -81,7 +85,7 @@ export default function App() {
   const weekEvents = useMemo(
     () => weekDays.map((d) => eventsForDay(d, input)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [weekDays, s.base, s.localEvents, icalEvents, googleEvents, s.tasks, s.overrides, s.travelOverrides],
+    [weekDays, s.base, s.localEvents, icalEvents, googleEvents, s.tasks, s.programOverrides, s.exerciseChecks, s.overrides, s.travelOverrides],
   );
   const dayIndex = weekDays.findIndex((d) => isSameDay(d, selected));
   const dayEvents = weekEvents[dayIndex] ?? [];
@@ -167,7 +171,7 @@ export default function App() {
   const streak = useMemo(
     () => sportStreak(input),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [s.base, s.overrides, s.localEvents],
+    [s.base, s.overrides, s.localEvents, s.programOverrides, s.exerciseChecks],
   );
   // Compteur : tâches cochées depuis lundi (semaine en cours).
   const weekDone = doneThisWeek(s.tasks);
@@ -362,7 +366,15 @@ export default function App() {
       )}
 
       {openEvent && !editing && (
-        <EventSheet e={openEvent} onClose={() => setOpenId(null)} onEdit={() => setEditing(openEvent)} />
+        <EventSheet
+          e={openEvent}
+          onClose={() => setOpenId(null)}
+          onEdit={() => setEditing(openEvent)}
+          onEditProgram={(id) => {
+            setOpenId(null);
+            setProgramEditing(id);
+          }}
+        />
       )}
       {editing && (
         <EventForm
@@ -374,7 +386,16 @@ export default function App() {
           }}
         />
       )}
-      {settings && <Settings onClose={() => setSettings(false)} />}
+      {settings && (
+        <Settings
+          onClose={() => setSettings(false)}
+          onEditProgram={(id) => {
+            setSettings(false);
+            setProgramEditing(id);
+          }}
+        />
+      )}
+      {programEditing && <ProgramEditor programId={programEditing} onClose={() => setProgramEditing(null)} />}
       {taskEditing && (
         <TaskSheet task={taskEditing === 'new' ? undefined : taskEditing} day={selected} onClose={() => setTaskEditing(null)} />
       )}

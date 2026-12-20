@@ -14,6 +14,8 @@ export interface SubTask {
 }
 
 export interface Exercise {
+  /** Identifiant stable : la case cochée reste attachée à l'exercice même si on réordonne. */
+  id?: string;
   name: string;
   sets: number;
   reps: string; // "8-10", "30 s", "max"…
@@ -39,6 +41,9 @@ export interface PlanEvent {
   source?: EventSource;
   /** Pour les blocs issus d'une tâche. */
   taskId?: string;
+  /** Pour une séance de sport : type de programme et exercices cochés (ids). */
+  programId?: string;
+  exercisesDone?: string[];
   done?: boolean;
   allDay?: boolean;
 }
@@ -62,14 +67,27 @@ export interface Task {
   createdAt: string;
 }
 
-/** Modèle récurrent (sport, repas…) : 1 = lundi … 7 = dimanche. */
+/** Programme d'un type de séance (A, B…), saisi une fois et modifiable dans l'app. */
+export interface SportProgram {
+  title: string;
+  start: string; // "HH:mm"
+  duration: number; // minutes
+  notes?: string;
+  exercises: Exercise[];
+}
+
+/**
+ * Modèle récurrent : 1 = lundi … 7 = dimanche.
+ * Avec `program`, titre / heure / durée / exercices viennent du programme de sport.
+ */
 export interface Recurring {
   id: string;
-  title: string;
+  title?: string;
+  program?: string;
   category: CategoryId;
   days: number[];
-  start: string; // "HH:mm"
-  end: string;
+  start?: string; // "HH:mm"
+  end?: string;
   location?: string;
   details?: string;
   subtasks?: string[];
@@ -107,6 +125,7 @@ export interface PlanningData {
   icalTitleCleanup?: string[];
   travel: TravelRule[];
   recurring: Recurring[];
+  sportPrograms?: Record<string, SportProgram>;
   events: PlanEvent[];
 }
 
