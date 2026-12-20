@@ -1,51 +1,43 @@
 # Planning — PWA perso
 
-React + Vite + TypeScript + Tailwind v4, installable sur l'écran d'accueil, déployée sur Vercel.
+React + Vite + TypeScript + Tailwind v4, installable sur l'écran d'accueil.
+Hébergement : **Vercel** (Root Directory = `planning`), avec une fonction serveur `api/agenda.ts`.
 
-## Déploiement Vercel (une seule fois)
+## Fonctionnalités
 
-1. Vercel → **Add New Project** → importer le dépôt `Site-web`.
-2. **Root Directory : `planning`** (important, sinon Vercel prend le site AREONY à la racine).
-3. Framework : Vite (détecté automatiquement).
-4. **Environment Variables** : `ICAL_URL` = l'URL d'export iCal ADE (voir plus bas). Elle n'est jamais commitée.
-5. Deploy. Ensuite, chaque push redéploie automatiquement.
+- **Aujourd'hui** : timeline 6 h – 23 h (trait = heure actuelle), agenda (Google, fac) + tâches.
+  Tâches « sans heure » au-dessus, ou placées sur un créneau (poignée ⠿ à glisser, ou heure + durée dans la fiche).
+- **Rituels** : matin (ouvert au premier lancement du jour), soir (« Clôturer la journée »), compteur hebdo.
+- **Google Agenda + fac** : lus par `/api/agenda` (lecture seule), rafraîchis à l'ouverture, au retour sur l'app et toutes
+  les 5 min. Cache local pour le hors-ligne. Trajet automatique avant le 1er cours et après le dernier (Réglages).
+- **Sport** : programmes A/B (`sportPrograms` dans `data/planning.json`), modifiables dans l'app ; exercices à cocher.
 
-## URL iCal ADE
+## Variables d'environnement (Vercel → Settings → Environment Variables)
 
-Il faut l'URL d'**export** de l'agenda, pas l'URL de la page `myplanning.jsp?ticket=...`
-(ce ticket CAS est à usage unique et expire en quelques secondes).
-Dans ADE Consult : bouton d'export de l'agenda → « Générer URL ». L'URL obtenue ressemble en général à
-`https://ade-consult.univ-artois.fr/jsp/custom/modules/plannings/anonymous_cal.jsp?...`.
+| Nom | Valeur |
+|---|---|
+| `GOOGLE_ICS_URL` | Google Agenda → Paramètres → ton agenda → « Adresse secrète au format iCal » |
+| `FAC_ICS_URL` | URL d'export iCal d'ADE (bouton d'export → « Générer URL ») |
 
-En attendant l'URL, Réglages → **Importer .ics** charge un fichier exporté d'ADE (pas de mise à jour automatique).
-Les titres ADE sont nettoyés (`icalTitleCleanup`) et classés (`icalCategoryRules`) selon `planning.json`.
+Ces liens donnent accès à tes agendas : **ne jamais les mettre dans le code** (le dépôt est public).
 
 ## Données
 
-- `data/planning.json` : la base (catégories, trajets, sport, repas, événements fixes).
-  **Incrémenter `version`** à chaque modification, sinon les téléphones gardent l'ancienne base.
-- Coches, événements ajoutés, modifications faites dans l'app : stockés sur le téléphone (localStorage).
-  Réglages → Exporter JSON pour les sauvegarder ou les transmettre.
-- Les cours importés sont rattachés par leur UID ADE : les sous-tâches cochées sur un cours survivent au rafraîchissement.
-
-## Sport
-
-Séances A et B les lundis, mercredis et vendredis à 19h00, en alternance : `"weeks": "impaire"` / `"paire"`
-(numéro de semaine ISO). Semaine impaire : A-B-A ; semaine paire : B-A-B.
-
-## Trajets
-
-Règle dans `travel` : un aller avant le premier événement concerné de la journée, un retour après le dernier.
-`match.ical: true` = tous les cours de la fac ; `match.keywords` = mots cherchés dans le titre et le lieu.
+- Tout ce que tu saisis (tâches, coches, programmes modifiés) est dans le stockage local du téléphone (localStorage).
+  Réglages → **Exporter JSON** pour sauvegarder, **Importer JSON** pour restaurer.
+- `data/planning.json` : base (catégories, trajets, séances, programmes). Incrémenter `version` à chaque modification.
 
 ## Développement
 
 ```bash
 npm install
-ICAL_URL="https://..." npm run dev
+FAC_ICS_URL="https://..." GOOGLE_ICS_URL="https://..." npm run dev
 ```
+
+`npm run build:pages` produit l'ancienne version statique (`../app/`, GitHub Pages, sans synchro automatique).
 
 ## Limites connues
 
-- Rappels : uniquement quand l'app est ouverte ou vient d'être quittée (pas de serveur de push).
-- Deux lieux le même jour (IUT puis salle) génèrent IUT → maison puis maison → salle, pas de trajet direct.
+- Rappels : uniquement quand l'app est ouverte.
+- Événements récurrents : calculés de 60 jours en arrière à 1 an en avant.
+- Google met parfois plusieurs minutes à mettre à jour son lien iCal secret après une modification.
