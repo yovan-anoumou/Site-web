@@ -10,6 +10,9 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
  * et renvoie leurs événements en JSON, heures en Europe/Paris.
  *
  * Aucun paramètre n'est accepté : ce n'est donc pas un proxy ouvert.
+ * Si ACCESS_KEY est définie, la requête doit porter l'en-tête « x-access-key »
+ * avec la même valeur : sans ça, n'importe qui connaissant l'adresse du site
+ * pourrait lire ton agenda.
  * Ce fichier est autonome (pas d'import local) pour éviter les soucis de
  * résolution de modules dans les fonctions Vercel. L'app réutilise `parseIcs`
  * pour l'import manuel d'un fichier .ics.
@@ -198,14 +201,22 @@ async function load(url: string | undefined): Promise<SourceResult> {
   }
 }
 
-export default async function handler(_req: IncomingMessage, res: ServerResponse) {
+export default async function handler(req: IncomingMessage, res: ServerResponse) {
+  const key = process.env.ACCESS_KEY;
+  if (key && req.headers['x-access-key'] !== key) {
+    res.statusCode = 401;
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-store');
+    res.end(JSON.stringify({ error: 'Clé d’accès manquante ou fausse : saisis-la dans Réglages.' }));
+    return;
+  }
   const [fac, google] = await Promise.all([
     load(process.env.FAC_ICS_URL || process.env.ICAL_URL),
     load(process.env.GOOGLE_ICS_URL),
   ]);
   res.statusCode = 200;
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
-  // Cache CDN court : l'app rafraîchit toutes les 5 min, on veut des données fraîches.
-  res.setHeader('Cache-Control', 's-maxage=60, stale-while-revalidate=300');
+  // Données personnelles : pas de cache partagé (CDN), sinon la clé d'accès serait contournée.
+  res.setHeader('Cache-Control', 'private, no-store');
   res.end(JSON.stringify({ fetchedAt: new Date().toISOString(), fac, google }));
 }

@@ -66,6 +66,26 @@ export function Settings({ onClose, onEditProgram }: { onClose: () => void; onEd
         ))}
       </Section>
 
+      <Section title="Clé d’accès">
+        <div className="px-4 py-3">
+          <input
+            type="password"
+            autoComplete="off"
+            placeholder="Même valeur que ACCESS_KEY sur Vercel"
+            defaultValue={s.accessKey}
+            onBlur={(e) => {
+              s.setAccessKey(e.target.value);
+              s.refreshIcal();
+            }}
+            className="min-h-12 w-full rounded-xl bg-bg px-3 text-[16px] outline-none placeholder:text-muted"
+            aria-label="Clé d’accès"
+          />
+          <p className="mt-2 text-[12px] leading-snug text-muted">
+            Protège ton agenda : sans cette clé, le serveur refuse de donner tes événements.
+          </p>
+        </div>
+      </Section>
+
       <Section title="Google Agenda">
         <div className="px-4 py-3 text-[14px]">
           {s.google.configured === false ? (

@@ -18,8 +18,10 @@ Hébergement : **Vercel** (Root Directory = `planning`), avec une fonction serve
 |---|---|
 | `GOOGLE_ICS_URL` | Google Agenda → Paramètres → ton agenda → « Adresse secrète au format iCal » |
 | `FAC_ICS_URL` | URL d'export iCal d'ADE (bouton d'export → « Générer URL ») |
+| `ACCESS_KEY` | Un mot de passe que tu inventes ; à saisir aussi dans l'app (Réglages → Clé d'accès) |
 
 Ces liens donnent accès à tes agendas : **ne jamais les mettre dans le code** (le dépôt est public).
+Sans `ACCESS_KEY`, n'importe qui connaissant l'adresse du site peut lire tes événements via `/api/agenda`.
 
 ## Données
 

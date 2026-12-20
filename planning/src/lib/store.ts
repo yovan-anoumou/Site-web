@@ -44,6 +44,9 @@ interface State {
   /** Jour ("yyyy-MM-dd") du dernier rituel du matin fait et de la dernière clôture. */
   lastMorning?: string;
   lastClosed?: string;
+  /** Clé d'accès à /api/agenda (variable ACCESS_KEY sur Vercel), gardée sur le téléphone. */
+  accessKey: string;
+  setAccessKey: (k: string) => void;
   notificationsOn: boolean;
   notified: Record<string, number>;
 
@@ -139,6 +142,8 @@ export const useStore = create<State>()(
         ical: { raw: [] },
         google: { raw: [] },
         tasks: [],
+        accessKey: '',
+        setAccessKey: (k) => set({ accessKey: k.trim() }),
         programOverrides: {},
         exerciseChecks: {},
         notificationsOn: false,
@@ -149,7 +154,10 @@ export const useStore = create<State>()(
           set((s) => ({ ical: { ...s.ical, loading: true }, google: { ...s.google, loading: true } }));
           try {
             // no-store : on ne veut jamais la copie du cache du navigateur (données en retard).
-            const r = await fetch('/api/agenda', { cache: 'no-store' });
+            const r = await fetch('/api/agenda', {
+              cache: 'no-store',
+              headers: get().accessKey ? { 'x-access-key': get().accessKey } : undefined,
+            });
             if (r.status === 404)
               throw new Error('Pas de synchro auto sur cette version (pas de serveur) : importe le fichier .ics.');
             const body = await r.json().catch(() => ({ error: `Réponse invalide (${r.status})` }));
@@ -313,6 +321,7 @@ export const useStore = create<State>()(
         tasks: s.tasks,
         programOverrides: s.programOverrides,
         exerciseChecks: s.exerciseChecks,
+        accessKey: s.accessKey,
         lastMorning: s.lastMorning,
         lastClosed: s.lastClosed,
         ical: { raw: s.ical.raw, fetchedAt: s.ical.fetchedAt, origin: s.ical.origin },
