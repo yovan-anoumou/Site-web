@@ -4,6 +4,7 @@ import { Dashboard } from './components/Dashboard';
 import { EventForm } from './components/EventForm';
 import { IconCheck, IconChevron, IconFlame, IconGear, IconPlus } from './components/Icons';
 import { TaskSheet } from './components/TaskSheet';
+import { doneThisWeek, EveningRitual, MorningRitual } from './components/Rituals';
 import { UnscheduledList } from './components/UnscheduledList';
 import { DragGhost, useTaskDrag } from './lib/useTaskDrag';
 import { EventSheet } from './components/EventSheet';
@@ -29,6 +30,10 @@ export default function App() {
   const [editing, setEditing] = useState<PlanEvent | 'new' | null>(null);
   const [settings, setSettings] = useState(false);
   const [taskEditing, setTaskEditing] = useState<Task | 'new' | null>(null);
+  // Rituel du matin : ouvert automatiquement au premier lancement de la journée.
+  const [ritual, setRitual] = useState<'morning' | 'evening' | null>(() =>
+    useStore.getState().lastMorning !== dayKey(new Date()) ? 'morning' : null,
+  );
   const columnRef = useRef<HTMLDivElement>(null);
   const mainRef = useRef<HTMLElement>(null);
   const headerRef = useRef<HTMLElement>(null);
@@ -41,6 +46,8 @@ export default function App() {
       const st = useStore.getState();
       const age = st.ical.fetchedAt ? Date.now() - new Date(st.ical.fetchedAt).getTime() : Infinity;
       if (document.visibilityState === 'visible' && age > STALE_MS && !st.ical.loading) st.refreshIcal();
+      // Nouveau jour depuis la dernière ouverture : on repropose le rituel du matin.
+      if (document.visibilityState === 'visible' && st.lastMorning !== dayKey(new Date())) setRitual('morning');
     };
     document.addEventListener('visibilitychange', onVis);
     return () => document.removeEventListener('visibilitychange', onVis);
@@ -150,8 +157,12 @@ export default function App() {
     [s.base, s.overrides, s.localEvents],
   );
   // Compteur : tâches cochées depuis lundi (semaine en cours).
-  const mondayIso = startOfWeek(new Date(), { weekStartsOn: 1 }).toISOString();
-  const weekDone = s.tasks.filter((t) => t.done && t.doneAt && t.doneAt >= mondayIso).length;
+  const weekDone = doneThisWeek(s.tasks);
+  const todayEvents = useMemo(
+    () => eventsForDay(new Date(), input),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [weekEvents],
+  );
 
   return (
     <div className="flex h-dvh flex-col">
@@ -272,6 +283,21 @@ export default function App() {
         {view === 'day' && (
           <>
             <Dashboard day={selected} events={dayEvents} tasks={dayTasks} onOpen={openItem} onAdd={() => setTaskEditing('new')} />
+            {isToday(selected) && (
+              <div className="mx-5 mb-4 grid grid-cols-2 gap-2.5">
+                <button onClick={() => setRitual('morning')} className="card min-h-12 text-[15px] font-semibold">
+                  ☀️ Rituel du matin
+                </button>
+                <button
+                  onClick={() => setRitual('evening')}
+                  className={`min-h-12 rounded-[20px] text-[15px] font-semibold ${
+                    s.lastClosed === dayKeySel ? 'card text-muted' : 'bg-accent/20 text-[#c4b5fd] shadow-[inset_0_0_0_1px_#7c5cff55]'
+                  }`}
+                >
+                  🌙 {s.lastClosed === dayKeySel ? 'Journée clôturée' : 'Clôturer la journée'}
+                </button>
+              </div>
+            )}
             <UnscheduledList
               tasks={unscheduled}
               allDay={dayEvents.filter((e) => e.allDay)}
@@ -339,6 +365,8 @@ export default function App() {
       {taskEditing && (
         <TaskSheet task={taskEditing === 'new' ? undefined : taskEditing} day={selected} onClose={() => setTaskEditing(null)} />
       )}
+      {ritual === 'morning' && <MorningRitual events={todayEvents} onClose={() => setRitual(null)} />}
+      {ritual === 'evening' && <EveningRitual onClose={() => setRitual(null)} />}
       <DragGhost drag={drag.drag} target={drag.target} hourHeight={hourHeight} />
     </div>
   );

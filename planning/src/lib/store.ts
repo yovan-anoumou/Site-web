@@ -31,6 +31,9 @@ interface State {
   travelOverrides: Record<string, { minutesTo: number; minutesBack: number }>;
   ical: IcalState;
   tasks: Task[];
+  /** Jour ("yyyy-MM-dd") du dernier rituel du matin fait et de la dernière clôture. */
+  lastMorning?: string;
+  lastClosed?: string;
   notificationsOn: boolean;
   notified: Record<string, number>;
 
@@ -39,6 +42,7 @@ interface State {
   updateTask: (id: string, patch: Partial<Task>) => void;
   toggleTask: (id: string) => void;
   deleteTask: (id: string) => void;
+  setRitual: (kind: 'morning' | 'evening', day: string) => void;
   /** Place une tâche : date (undefined = en attente) et heure (undefined = sans heure). */
   placeTask: (id: string, date: string | undefined, start: string | undefined) => void;
   importIcsFile: (text: string) => Promise<number>;
@@ -144,6 +148,7 @@ export const useStore = create<State>()(
               t.id === id ? { ...t, done: !t.done, doneAt: t.done ? undefined : new Date().toISOString() } : t,
             ),
           })),
+        setRitual: (kind, day) => set(kind === 'morning' ? { lastMorning: day } : { lastClosed: day }),
         deleteTask: (id) => set((s) => ({ tasks: s.tasks.filter((t) => t.id !== id) })),
         placeTask: (id, date, start) =>
           set((s) => ({ tasks: s.tasks.map((t) => (t.id === id ? { ...t, date, start } : t)) })),
@@ -238,6 +243,8 @@ export const useStore = create<State>()(
         overrides: s.overrides,
         travelOverrides: s.travelOverrides,
         tasks: s.tasks,
+        lastMorning: s.lastMorning,
+        lastClosed: s.lastClosed,
         ical: { raw: s.ical.raw, fetchedAt: s.ical.fetchedAt, origin: s.ical.origin },
         notificationsOn: s.notificationsOn,
         notified: s.notified,
